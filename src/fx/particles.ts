@@ -36,7 +36,7 @@ void main(){
   float fade = 1.0 - smoothstep(0.65, 1.0, u);
   if (kind > 1.5 && kind < 2.5) fade = 1.0 - smoothstep(0.85, 1.0, u);
   float tw = 1.0;
-  if (kind > 2.5) tw = 0.45 + 0.55 * abs(sin(uTime * 22.0 + aX.x * 40.0));
+  if (kind > 2.5) tw = 0.55 + 0.45 * abs(sin(uTime * 7.0 + aX.x * 40.0));
   if (kind > 1.5 && kind < 2.5 && t > 1.2) tw = 0.75 + 0.25 * abs(sin(uTime * 4.0 + aX.x * 30.0));
   vC = aC; vC.a *= fade * tw; vKind = kind; vRot = aX.x * t + (kind > 0.5 && kind < 1.5 ? 0.35 * sin(uTime * 3.0 + aX.x * 11.0) : 0.0); vAtlas = aX.y; vFade = fade;
   float pop = clamp(t / 0.28, 0.0, 1.0); pop = 1.0 + 2.70158 * pow(pop - 1.0, 3.0) + 1.70158 * pow(pop - 1.0, 2.0); // ease-out-back
@@ -70,7 +70,7 @@ export class Particles {
   private n: number; private i = 0;
   private P0: Float32Array; private V: Float32Array; private Tm: Float32Array; private C: Float32Array; private X: Float32Array;
   private geo: THREE.BufferGeometry;
-  private dirtyLo = Infinity; private dirtyHi = -1; private wrapped = false;
+  private dirtyLo = Infinity; private dirtyHi = -1; private wrapLo = -1; private full = false;
   mat: THREE.ShaderMaterial;
   time = 0;
 
@@ -92,7 +92,9 @@ export class Particles {
   }
 
   emit(e: Emit) {
-    const i = this.i; this.i = (this.i + 1) % this.n; if (this.i === 0) this.wrapped = true;
+    const i = this.i; this.i = (this.i + 1) % this.n;
+    // ring wrapped mid-frame: remember the tail range so only the touched parts get uploaded
+    if (i === 0 && this.dirtyHi >= 0) { this.wrapLo = this.dirtyLo; this.dirtyLo = Infinity; this.dirtyHi = -1; }
     const k = e.kind ?? 0;
     this.P0.set([e.x, e.y, k], i * 3);
     this.V.set([e.vx ?? 0, e.vy ?? 0, e.drag ?? 0], i * 3);
@@ -104,16 +106,17 @@ export class Particles {
 
   update(time: number, dpr: number) {
     this.time = time; this.mat.uniforms.uTime.value = time; this.mat.uniforms.uDPR.value = dpr;
-    if (this.dirtyHi < 0) return;
-    const lo = this.wrapped ? 0 : this.dirtyLo, hi = this.wrapped ? this.n - 1 : this.dirtyHi;
+    if (this.dirtyHi < 0 && this.wrapLo < 0 && !this.full) return;
+    const ranges: [number, number][] = [];
+    if (this.full) ranges.push([0, this.n - 1]);
+    else { if (this.wrapLo >= 0) ranges.push([this.wrapLo, this.n - 1]); if (this.dirtyHi >= 0) ranges.push([this.dirtyLo, this.dirtyHi]); }
     for (const [name, s] of [['aP0', 3], ['aV', 3], ['aT', 4], ['aC', 4], ['aX', 4]] as const) {
       const a = this.geo.getAttribute(name) as THREE.BufferAttribute;
-      a.clearUpdateRanges(); a.addUpdateRange(lo * s, (hi - lo + 1) * s); a.needsUpdate = true;
+      a.clearUpdateRanges(); for (const [lo, hi] of ranges) a.addUpdateRange(lo * s, (hi - lo + 1) * s); a.needsUpdate = true;
     }
-    this.dirtyLo = Infinity; this.dirtyHi = -1; this.wrapped = false;
+    this.dirtyLo = Infinity; this.dirtyHi = -1; this.wrapLo = -1; this.full = false;
   }
-
-  clear() { for (let i = 0; i < this.n; i++) this.Tm[i * 4] = -1e9; this.wrapped = true; this.dirtyHi = this.n - 1; }
+  clear() { for (let i = 0; i < this.n; i++) this.Tm[i * 4] = -1e9; this.full = true; }
 }
 
 // colours as HDR rgb triplets (values > 1 bloom)

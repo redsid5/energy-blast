@@ -19,12 +19,12 @@ export class Fireworks {
   constructor(private glow: Particles, private sprites: Particles, private audio: Audio, private onBoom: (x: number, y: number, k: number) => void) {}
 
   launch(x: number, y: number, opt: { pal?: string[]; kind?: string; text?: string; textCol?: string[]; dur?: number } = {}) {
-    this.shells.push({ sx: x + rnd(-40, 40), tx: x, ty: y, t: 0, dur: opt.dur ?? rnd(0.9, 1.3), pal: opt.pal ?? pick(PAL), kind: opt.kind ?? pick(['peony', 'peony', 'ring', 'willow', 'crackle']), text: opt.text, textCol: opt.textCol });
+    this.shells.push({ sx: x + rnd(-40, 40), tx: x, ty: y, t: 0, dur: opt.dur ?? rnd(0.9, 1.3), pal: opt.pal ?? pick(PAL), kind: opt.kind ?? pick(['peony', 'peony', 'willow', 'willow', 'crackle']), text: opt.text, textCol: opt.textCol });
     this.audio.whistle();
   }
   // launch from a point (e.g. your hand) instead of the bottom edge
   launchFrom(x0: number, y0: number, tx: number, ty: number) {
-    this.shells.push({ sx: x0, sy: y0, tx, ty, t: 0, dur: 0.75, pal: pick(PAL), kind: pick(['peony', 'ring', 'crackle']) }); this.audio.whistle();
+    this.shells.push({ sx: x0, sy: y0, tx, ty, t: 0, dur: 0.75, pal: pick(PAL), kind: pick(['peony', 'willow', 'crackle']) }); this.audio.whistle();
   }
   volley(n: number, spacing = 0.3, y0 = 0.1, y1 = 0.34) { for (let i = 0; i < n; i++) setTimeout(() => this.launch(this.W * rnd(0.1, 0.9), this.H * rnd(y0, y1)), i * spacing * 1000); }
   fountain(x: number, dur: number, col = ['#ffd36b', '#fff3c4', '#ffb13b']) { this.fountains.push({ x, y: this.H + 4, t: 0, dur, col }); }
@@ -66,7 +66,7 @@ export class Fireworks {
       if (s.kind === 'crackle') this.audio.crackle(20);
     }
     // a few blossoms ride the burst
-    for (let i = 0; i < 6; i++) { const a = rnd(0, Math.PI * 2), v = rnd(80, 220); this.sprites.emit({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 1.4, g: 120, life: 2.4, size: rnd(26, 40), color: [1, 1, 1, 1], kind: 1, atlas: pick(A.FLOWER), spin: rnd(-3, 3) }); }
+    for (let i = 0; i < 4; i++) { const a = rnd(0, Math.PI * 2), v = rnd(80, 200); this.sprites.emit({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 1.4, g: 90, life: 2.8, size: rnd(16, 26), color: [1, 1, 1, 1], kind: 1, atlas: pick([...A.PETAL, ...A.ROSE]), spin: rnd(-3, 3) }); }
   }
 
   sample(text: string) {

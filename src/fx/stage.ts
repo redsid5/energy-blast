@@ -6,6 +6,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Particles } from './particles';
 import { makeAtlas } from './atlas';
+import { HeartGlow } from './heart';
+import { Lily } from './lily';
 import type { Tracker } from '../input/tracker';
 
 const NOISE = /* glsl */ `
@@ -140,7 +142,7 @@ const ShockShader = {
       off += vec2(sin(uv.y * 120.0 + uTime * 14.0), cos(uv.x * 110.0 - uTime * 11.0)) * 0.0035 * hz;
     }
     vec4 c = texture2D(tDiffuse, uv - off);
-    c.rgb += vec3(0.55, 0.8, 1.0) * glow * 0.25;
+    
     gl_FragColor = c;
   }`,
 };
@@ -226,11 +228,12 @@ export class Stage {
   vMat: THREE.ShaderMaterial; videoTex: THREE.VideoTexture | null = null; maskTex: THREE.CanvasTexture;
   shock: ShaderPass; light: ShaderPass; final: ShaderPass; bloom: UnrealBloomPass;
   rim = 0; rimCol = new THREE.Color(0.4, 0.8, 1); haze = new THREE.Vector4(0, 0, 0, 0);
-  lightPos = new THREE.Vector2(0.5, 0.5); rays = 0; streak = 0; quality = 1; recScale = 0;
+  lightPos = new THREE.Vector2(0.5, 0.5); rays = 0; streak = 0; quality = 1; recScale = 0; timeScale = 1; soft = 0.5;
   ball: THREE.Mesh; ballMat: THREE.ShaderMaterial;
   beam: THREE.Mesh; beamMat: THREE.ShaderMaterial;
   bolts: THREE.LineSegments; boltPos: Float32Array;
   face: FaceSprites;
+  lily = new Lily(); heart = new HeartGlow();
   moon: Moon;
   W = 1; H = 1; dpr = 1;
   private waveI = 0;
@@ -269,8 +272,9 @@ export class Stage {
     this.glow = new Particles(60000, true, null); this.glow.points.renderOrder = 9; this.scene.add(this.glow.points);
     this.face = new FaceSprites(this.atlas); this.face.points.renderOrder = 10; this.scene.add(this.face.points);
     this.moon = new Moon(); // kept for API compatibility, not added to the scene
+    this.scene.add(this.lily.group); this.scene.add(this.heart.group);
 
-    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 2 });
     this.composer = new EffectComposer(this.renderer, rt);
     this.composer.addPass(new RenderPass(this.scene, this.cam));
     this.shock = new ShaderPass(ShockShader); this.composer.addPass(this.shock);
@@ -282,7 +286,7 @@ export class Stage {
   }
 
   resize() {
-    this.W = innerWidth; this.H = innerHeight; this.dpr = this.recScale > 0 ? this.recScale : Math.min(devicePixelRatio || 1, 1.5) * this.quality;
+    this.W = innerWidth; this.H = innerHeight; this.dpr = this.recScale > 0 ? this.recScale : Math.min(devicePixelRatio || 1, 1.25) * this.quality;
     this.renderer.setPixelRatio(this.dpr); this.renderer.setSize(this.W, this.H, false);
     this.composer.setPixelRatio(this.dpr); this.composer.setSize(this.W, this.H);
     this.bloom.resolution.set(this.W * this.dpr / 2, this.H * this.dpr / 2);
@@ -317,7 +321,7 @@ export class Stage {
 
   bgOff = 0; bgOffT = 1;
   render(dt: number, fx: { aura: number; auraCol: THREE.Color; night: number; pink: number; warm: number }) {
-    this.time += dt;
+    dt *= this.timeScale; this.time += dt;
     const tr = this.tracker, u = this.vMat.uniforms;
     if (tr.camOn && !this.videoTex) { this.videoTex = new THREE.VideoTexture(tr.video); this.videoTex.colorSpace = THREE.SRGBColorSpace; u.uVideo.value = this.videoTex; u.uHasVideo.value = 1; }
     if (tr.ready.seg) { u.uHasMask.value = 1; if (tr.maskVersion !== this.maskTex.userData.v) { this.maskTex.userData.v = tr.maskVersion; this.maskTex.needsUpdate = true; } }
@@ -327,13 +331,13 @@ export class Stage {
     this.bgOff += ((tr.ready.seg && tr.camOn ? this.bgOffT : 0) - this.bgOff) * Math.min(1, dt * 4); u.uBgOff.value = this.bgOff;
     this.ballMat.uniforms.uTime.value = this.time; this.beamMat.uniforms.uTime.value = this.time;
     this.glow.update(this.time, this.dpr); this.sprites.update(this.time, this.dpr);
-    this.face.update(this.dpr);
+    this.face.update(this.dpr); this.lily.update(dt, this.dpr); this.heart.update(dt / Math.max(0.2, this.timeScale), this.dpr);
     this.shock.uniforms.uTime.value = this.time; this.shock.uniforms.uHaze.value.copy(this.haze);
     this.light.uniforms.uLight.value.copy(this.lightPos); this.light.uniforms.uRays.value = this.rays; this.light.uniforms.uStreak.value = this.streak; this.light.enabled = this.rays > 0.01 || this.streak > 0.01;
     u.uRim.value = this.rim; u.uRimCol.value.copy(this.rimCol);
     this.flash = Math.max(0, this.flash - dt * 1.8); this.ca = Math.max(0, this.ca - dt * 1.5);
-    this.final.uniforms.uFlash.value = this.flash; this.final.uniforms.uCA.value = this.ca; this.final.uniforms.uTime.value = this.time;
-    if (this.shake > 0) { this.cam.position.set((Math.random() - .5) * this.shake, (Math.random() - .5) * this.shake, 0); this.shake = Math.max(0, this.shake - dt * 40); } else this.cam.position.set(0, 0, 0);
+    this.final.uniforms.uFlash.value = this.flash * this.soft; this.final.uniforms.uCA.value = this.ca * this.soft; this.final.uniforms.uTime.value = this.time;
+    if (this.shake > 0) { this.cam.position.set((Math.random() - .5) * this.shake * this.soft * 0.6, (Math.random() - .5) * this.shake * this.soft * 0.6, 0); this.shake = Math.max(0, this.shake - dt * 40); } else this.cam.position.set(0, 0, 0);
     this.composer.render(dt);
   }
 }
