@@ -1,0 +1,65 @@
+# Energy Blast
+
+Real-time visual effects driven by your hands, face and voice, running entirely in the browser.
+Charge an energy ball between your hands, clap for a shockwave, snap for roses, wave at the moon, smile for a flower crown.
+Every effect is triggered live by what you do in front of the webcam. Nothing is pre-recorded.
+
+**Live:** https://redsid5.github.io/energy-blast/
+
+## Gestures
+
+| You do | It does |
+|---|---|
+| ⚡ Hold both hands up, fingers facing each other, and move them in circles | An energy ball charges between your hands, with lightning to your fingertips and a glowing aura around your body. Push your hands apart to fire. |
+| 💥 Fire the charge | A beam shoots into the sky, the screen ripples, flowers burst out, the room goes dark and fireworks write a message in the sky |
+| 👏 Clap | Shockwave and sparks where your hands meet. Three claps in a row launch sky shots. |
+| 🫰 Snap your fingers | Pink wave, roses burst from your fingers, petals rain down |
+| 👋 Wave | The moon appears and waves back |
+| 😊 Smile | A flower crown grows on your head, your cheeks blush, the moon smiles with you |
+| 🫶 Heart hands | A heart made of light |
+| ☝️ Point with one finger | Draw with light |
+| 🤍 Sign "I miss you" (ASL: index finger touches your chin, then pulls away) | Fireworks reply with a message |
+
+The two sky messages can be changed on the start screen or with `?msg=...&reply=...` in the URL.
+
+No webcam? Use **Try with mouse & keyboard**: drag circles to charge, then `C` clap, `S` snap, `W` wave, `M` smile, `J` heart, hold `P` to draw, `I` for the sign, `Space` to fire.
+
+While running: `H` hides the UI, `D` shows the tracking skeleton, `F` fullscreen, `R` reset. **Record** saves a video of the effects with sound.
+
+## How it works
+
+```
+webcam ──► MediaPipe Hands (21 pts × 2) ─┐
+       ├─► MediaPipe Face Mesh (468 pts) ─┼─► One Euro filter ─► gesture engine ─► effects
+       └─► Selfie segmentation (mask) ────┘                          ▲
+mic ─────► transient detector + spectral centroid ───────────────────┘
+```
+
+- **Tracking**: three MediaPipe models run on every frame (face every 2nd, body mask every 3rd). Landmarks are mapped to mirrored screen space and smoothed with a [One Euro filter](https://gery.casiez.net/1euro/), so effects stay steady when you hold still but don't lag when you move fast.
+- **Gesture engine** (`src/gestures/engine.ts`): hand shapes, motion and sound are fused. A sharp sound counts as a clap if your palms are close together, or a snap if your thumb and middle finger just touched; with no mic it falls back to vision only. The circling motion that charges the ball is measured by accumulating angle around the moving centre of your hands. The smile is measured relative to your own neutral face, which is learned during the first seconds, so it works for different faces.
+- **Rendering** (`src/fx/`): three.js with custom GLSL.
+  - The camera feed is composited in a shader: the body mask creates the flame-like aura and lets the room darken behind you at night while you stay visible.
+  - Particles are stateless on the GPU. Each one stores its spawn state once, and the vertex shader computes its position at any time in closed form (drag, gravity, or homing toward a target for the sky writing). Up to 69,000 particles live at once with no per-particle CPU work.
+  - The energy ball and beam are procedural noise shaders. Post-processing adds a screen-space shockwave distortion, bloom, chromatic aberration, vignette and grain.
+  - Roses, petals, flowers and hearts are drawn procedurally into a texture atlas at startup. There are no image assets.
+- **Audio** (`src/audio/`): all sounds are synthesized with Web Audio. Mic input goes through a high-pass filter into an onset detector. Recording mixes the canvas, the effect sounds and the mic with `MediaRecorder`.
+
+## Run it locally
+
+```bash
+npm install
+npm run dev      # http://localhost:5173
+npm run build    # outputs to docs/ (served by GitHub Pages)
+```
+
+Camera access needs `localhost` or HTTPS. A laptop or desktop with a GPU works best.
+
+## Privacy
+
+Video and audio are processed on your device. Nothing is uploaded or stored unless you press Record, which saves the file to your own computer.
+
+## Stack
+
+TypeScript · Vite · three.js (WebGL, GLSL) · MediaPipe Hands / Face Mesh / Selfie Segmentation · Web Audio API · MediaRecorder
+
+Built by [Siddartha Reddy Munugala](https://github.com/redsid5). MIT licensed.

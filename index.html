@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Energy Blast — gesture FX in your browser</title>
+<meta name="description" content="Real-time visual effects driven by your hands, face and voice. Charge an energy ball, clap, snap, wave and smile in front of your webcam." />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='34' fill='%235fe1ff'/><circle cx='50' cy='50' r='16' fill='white'/></svg>" />
+</head>
+<body>
+<div id="app">
+  <canvas id="gl"></canvas>
+  <canvas id="dbg"></canvas>
+
+  <aside id="panel" class="glass">
+    <div class="ph"><span class="dot"></span>Gestures</div>
+    <ul id="gestures"></ul>
+    <div class="keys">Keys: <b>H</b> hide UI · <b>D</b> skeleton · <b>F</b> fullscreen · <b>R</b> reset</div>
+  </aside>
+
+  <div id="status" class="glass">
+    <span id="sHands">Hands 0</span><span id="sFace">Face –</span><span class="mic">Mic <i id="micBar"></i></span><span id="sFps">0 fps</span>
+  </div>
+
+  <div id="bar">
+    <button id="recBtn" class="glass"><span class="rec"></span><span id="recTxt">Record</span></button>
+    <button id="dbgBtn" class="glass">Skeleton</button>
+    <button id="hideBtn" class="glass">Hide UI</button>
+  </div>
+
+  <div id="toast"></div>
+  <div id="bubble">hi!</div>
+
+  <section id="intro">
+    <div class="introL">
+      <div class="kick">Real-time gesture FX · WebGL · MediaPipe</div>
+      <h1>Energy<br /><span>Blast</span></h1>
+      <p>Your hands, face and voice drive everything on screen. Nothing is pre-recorded.</p>
+      <div class="grid">
+        <div><b>⚡ Charge</b>Hands facing each other, move in circles. Push to fire.</div>
+        <div><b>👏 Clap</b>Shockwave and sparks where your hands meet.</div>
+        <div><b>🫰 Snap</b>Pink wave and roses from your fingers.</div>
+        <div><b>👋 Wave</b>The moon waves back.</div>
+        <div><b>😊 Smile</b>A flower crown grows on your head.</div>
+        <div><b>🫶 Heart hands</b>A heart of light.</div>
+        <div><b>☝️ Point</b>Draw with light using one finger.</div>
+        <div><b>🤍 "I miss you"</b>ASL sign: index finger from your chin.</div>
+      </div>
+    </div>
+    <div class="introR glass">
+      <button id="startBtn" class="primary">Start camera</button>
+      <button id="demoBtn">Try with mouse &amp; keyboard</button>
+      <details>
+        <summary>Messages</summary>
+        <label>After the energy blast<input id="m1" maxlength="34" placeholder="I like you, idiot" /></label>
+        <label>Reply to "I miss you"<input id="m2" maxlength="34" placeholder="Love you too" /></label>
+      </details>
+      <small>Works best on a laptop or desktop in Chrome, Edge or Firefox. Sit about an arm's length back so both hands and your face are in view. Video and sound are processed on your device and never uploaded.</small>
+    </div>
+  </section>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

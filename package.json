@@ -1,0 +1,23 @@
+{
+  "name": "energy-blast",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Real-time gesture-driven visual effects in the browser: hand, face and body tracking with WebGL shaders.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@types/three": "^0.170.0",
+    "typescript": "^5.9.3",
+    "vite": "^5.4.21"
+  },
+  "dependencies": {
+    "@fontsource/fredoka": "^5.3.1",
+    "@fontsource/inter": "^5.3.2",
+    "three": "^0.170.0"
+  }
+}
