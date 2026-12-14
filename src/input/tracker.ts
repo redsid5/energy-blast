@@ -169,7 +169,7 @@ export class Tracker {
     const mg = this.maskCanvas.getContext('2d')!;
     const a = 0.55;
     mg.globalCompositeOperation = 'destination-out'; mg.globalAlpha = a; mg.fillStyle = '#000'; mg.fillRect(0, 0, 256, 144);
-    mg.globalCompositeOperation = 'lighter'; mg.globalAlpha = a; mg.drawImage(r.segmentationMask, 0, 0, 256, 144);
+    mg.globalCompositeOperation = 'lighter'; mg.globalAlpha = a; mg.filter = 'blur(1px)'; mg.drawImage(r.segmentationMask, 0, 0, 256, 144); mg.filter = 'none';
     mg.globalCompositeOperation = 'source-over'; mg.globalAlpha = 1;
     // never cut the face out: fill the face outline (a little enlarged for hair/ears) into the mask
     if (this.rawFace && performance.now() - this.rawFaceT < 600) {
