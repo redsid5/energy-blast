@@ -1,7 +1,7 @@
 # Energy Blast
 
 Real-time visual effects driven by your hands, face and voice, running entirely in the browser.
-Charge an energy ball between your hands, clap for a shockwave, snap for roses, wave at the moon, smile for a flower crown.
+Charge an energy ball between your hands, clap for a shockwave, snap for roses, wave to launch sky rockets, smile for a flower crown.
 Every effect is triggered live by what you do in front of the webcam. Nothing is pre-recorded.
 
 **Live:** https://redsid5.github.io/energy-blast/
@@ -14,8 +14,8 @@ Every effect is triggered live by what you do in front of the webcam. Nothing is
 | 💥 Fire the charge | A beam shoots into the sky, the screen ripples, flowers burst out, the room goes dark and fireworks write a message in the sky |
 | 👏 Clap | Shockwave and sparks where your hands meet. Three claps in a row launch sky shots. |
 | 🫰 Snap your fingers | Pink wave, roses burst from your fingers, petals rain down |
-| 👋 Wave | The moon appears and waves back |
-| 😊 Smile | A flower crown grows on your head, your cheeks blush, the moon smiles with you |
+| 👋 Wave | Sky rockets launch from your hand |
+| 😊 Smile | A flower crown grows on your head and your cheeks blush |
 | 🫶 Heart hands | A heart made of light |
 | ☝️ Point with one finger | Draw with light |
 | 🤍 Sign "I miss you" (ASL: index finger touches your chin, then pulls away) | Fireworks reply with a message |
@@ -40,8 +40,8 @@ mic ─────► transient detector + spectral centroid ──────
 - **Tracking**: three MediaPipe models run on every frame (hands every frame; with background removal on, the body mask every frame and the face every 3rd). Landmarks are mapped to mirrored screen space and smoothed with a [One Euro filter](https://gery.casiez.net/1euro/), so effects stay steady when you hold still but don't lag when you move fast.
 - **Gesture engine** (`src/gestures/engine.ts`): hand shapes, motion and sound are fused. A sharp sound counts as a clap if your palms are close together, or a snap if your thumb and middle finger just touched; with no mic it falls back to vision only. The twist is detected by the index and pinky knuckles swapping sides as your forearm rotates; circling both hands is measured by accumulating angle around their moving centre. A clap still counts when the tracker loses a hand at the moment your palms touch. The smile is measured relative to your own neutral face, which is learned during the first seconds, so it works for different faces.
 - **Rendering** (`src/fx/`): three.js with custom GLSL, 4× MSAA on a half-float HDR target, full device-pixel-ratio, and an optional 4K (3840 px) render mode while recording.
-  - Background removal composites you over a procedural night sky: aurora curtains, a Milky Way band, two twinkling star layers, shooting stars and misty mountains. The body mask is temporally smoothed per pixel (fast where you move, slow where it's noise) to stop edge flicker.
-  - Relighting: a rim light wraps the edges of your body in the colour of the current effect (cyan/gold while charging, pink after a snap, cool moonlight at night).
+  - Background removal composites you over a minimal procedural night sky (fine twinkling stars, the odd shooting star, random sky rockets). Your face outline from Face Mesh is always merged into the body mask, so your face is never cut out. The body mask is temporally smoothed per pixel (fast where you move, slow where it's noise) to stop edge flicker.
+  - Relighting: a rim light wraps the edges of your body in a soft tint after a snap or when the energy fires; while charging, the light stays in your hands.
   - Post: heat haze around the energy ball, volumetric light shafts and an anamorphic lens streak from the brightest light, shockwave distortion, bloom, highlight roll-off, split-tone grade, chromatic aberration, vignette and grain.
   - The camera feed is composited in a shader: the body mask creates the flame-like aura and lets the room darken behind you at night while you stay visible.
   - Particles are stateless on the GPU. Each one stores its spawn state once, and the vertex shader computes its position at any time in closed form (drag, gravity, or homing toward a target for the sky writing). Up to 69,000 particles live at once with no per-particle CPU work.
