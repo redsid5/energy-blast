@@ -8,7 +8,16 @@ export type Onset = { t: number; peak: number; centroid: number };
 // ~60 ms) so talking or music doesn't count. "centroid" here is an RMS-frequency estimate.
 const WORKLET = `
 class OnsetDetector extends AudioWorkletProcessor {
-  constructor(){ super(); this.base = 1e-5; this.ref = -1; this.state = 0; this.pk = 0; this.e0 = 0; this.eh = 0; this.et = 0; this.t0 = 0; this.prev = 0; }
+  constructor(){ super(); this.base = 1e-5; this.ref = -1; this.state = 0; this.pk = 0; this.e0 = 0; this.eh = 0; this.et = 0; this.t0 = 0; this.prev = 0; this.buf = new Float32Array(1024); this.bn = 0; }
+  keep(x){ for (let i = 0; i < x.length && this.bn < this.buf.length; i++) this.buf[this.bn++] = x[i]; }
+  // how strongly the start of the sound repeats itself: ~1 for a tone or beep, low for the noisy crack of a clap/snap
+  periodicity(){
+    const b = this.buf, n = this.bn; if (n < 256) return 0;
+    let e0 = 0; for (let i = 0; i < n; i++) e0 += b[i] * b[i]; if (e0 <= 0) return 0;
+    let best = 0;
+    for (let lag = 8; lag < 220; lag++) { let s = 0, e1 = 0; for (let i = 0; i + lag < n; i++) { s += b[i] * b[i + lag]; e1 += b[i + lag] * b[i + lag]; } const r = s / Math.sqrt(e0 * e1 + 1e-12); if (r > best) best = r; }
+    return best;
+  }
   process(inputs){
     const x = inputs[0] && inputs[0][0]; if (!x) return true;
     let pk = 0, e = 0, eh = 0;
@@ -16,15 +25,15 @@ class OnsetDetector extends AudioWorkletProcessor {
     e /= x.length; eh /= x.length;
     const t = currentTime;
     if (this.state === 0) {
-      if (pk > 0.05 && pk > Math.sqrt(this.base) * 8 && t - this.ref > 0.14) { this.state = 1; this.pk = pk; this.e0 = e; this.eh = eh; this.et = e; this.t0 = t; }
+      if (pk > 0.05 && pk > Math.sqrt(this.base) * 8 && t - this.ref > 0.14) { this.state = 1; this.pk = pk; this.e0 = e; this.eh = eh; this.et = e; this.t0 = t; this.bn = 0; this.keep(x); }
       else this.base = this.base * 0.997 + e * 0.003;
     } else {
       const dt = t - this.t0;
-      if (dt < 0.015) { if (pk > this.pk) this.pk = pk; if (e > this.e0) this.e0 = e; this.eh += eh; this.et += e; }
+      if (dt < 0.015) { if (pk > this.pk) this.pk = pk; if (e > this.e0) this.e0 = e; this.eh += eh; this.et += e; this.keep(x); }
       else if (dt >= 0.055) {
         const decay = e / (this.e0 + 1e-9);
         const f = sampleRate / (2 * Math.PI) * Math.sqrt(this.eh / (this.et + 1e-12));
-        this.port.postMessage({ peak: this.pk, decay: decay, f: f });
+        this.port.postMessage({ peak: this.pk, decay: decay, f: f, tonal: this.periodicity() });
         this.state = 0; this.ref = t;
       }
     }
@@ -45,7 +54,7 @@ export class Audio {
   private lastOnset = 0;
   level = 0;
   micOn = false;
-  private queue: Onset[] = []; private worklet = false;
+  lastTonal = 0; private queue: Onset[] = []; private worklet = false;
   quietUntil = 0; // ignore the mic briefly after our own loud sounds (speakers -> mic)
   private quiet(ms: number) { this.quietUntil = Math.max(this.quietUntil, performance.now() + ms); }
   private hum: { o: OscillatorNode; o2: OscillatorNode; g: GainNode; f: BiquadFilterNode } | null = null;
@@ -78,8 +87,10 @@ export class Audio {
         const sink = ctx.createGain(); sink.gain.value = 0;
         hp.connect(node).connect(sink).connect(ctx.destination);
         node.port.onmessage = (ev) => {
-          const d = ev.data as { peak: number; decay: number; f: number };
+          const d = ev.data as { peak: number; decay: number; f: number; tonal: number };
+          this.lastTonal = d.tonal;
           if (d.decay > 0.3) return; // not a sharp transient (voice, music)
+          if (d.tonal > 0.8) return; // a beep or tone repeats itself; the crack of a clap or snap doesn't
           if (performance.now() < this.quietUntil && d.peak < 0.3) return; // our own sound bleeding in: only a loud real one counts
           this.queue.push({ t: performance.now(), peak: d.peak, centroid: d.f });
         };
