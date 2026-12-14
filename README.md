@@ -10,7 +10,7 @@ Every effect is triggered live by what you do in front of the webcam. Nothing is
 
 | You do | It does |
 |---|---|
-| ⚡ Hold both hands up, fingers facing each other, and move them in circles | An energy ball charges between your hands, with lightning to your fingertips and a glowing aura around your body. Push your hands apart to fire. |
+| ⚡ Make a fist and twist your wrist back and forth (palm side, then back side) | An energy ball charges in your fist with lightning, sparks and a glowing aura around your body. About three twists fill it. Open your hand to fire. (Circling both open hands also works.) |
 | 💥 Fire the charge | A beam shoots into the sky, the screen ripples, flowers burst out, the room goes dark and fireworks write a message in the sky |
 | 👏 Clap | Shockwave and sparks where your hands meet. Three claps in a row launch sky shots. |
 | 🫰 Snap your fingers | Pink wave, roses burst from your fingers, petals rain down |
@@ -38,12 +38,12 @@ mic ─────► transient detector + spectral centroid ──────
 ```
 
 - **Tracking**: three MediaPipe models run on every frame (hands every frame; with background removal on, the body mask every frame and the face every 3rd). Landmarks are mapped to mirrored screen space and smoothed with a [One Euro filter](https://gery.casiez.net/1euro/), so effects stay steady when you hold still but don't lag when you move fast.
-- **Gesture engine** (`src/gestures/engine.ts`): hand shapes, motion and sound are fused. A sharp sound counts as a clap if your palms are close together, or a snap if your thumb and middle finger just touched; with no mic it falls back to vision only. The circling motion that charges the ball is measured by accumulating angle around the moving centre of your hands. The smile is measured relative to your own neutral face, which is learned during the first seconds, so it works for different faces.
+- **Gesture engine** (`src/gestures/engine.ts`): hand shapes, motion and sound are fused. A sharp sound counts as a clap if your palms are close together, or a snap if your thumb and middle finger just touched; with no mic it falls back to vision only. The twist is detected by the index and pinky knuckles swapping sides as your forearm rotates; circling both hands is measured by accumulating angle around their moving centre. A clap still counts when the tracker loses a hand at the moment your palms touch. The smile is measured relative to your own neutral face, which is learned during the first seconds, so it works for different faces.
 - **Rendering** (`src/fx/`): three.js with custom GLSL.
   - The camera feed is composited in a shader: the body mask creates the flame-like aura and lets the room darken behind you at night while you stay visible.
   - Particles are stateless on the GPU. Each one stores its spawn state once, and the vertex shader computes its position at any time in closed form (drag, gravity, or homing toward a target for the sky writing). Up to 69,000 particles live at once with no per-particle CPU work.
   - The energy ball and beam are procedural noise shaders. Post-processing adds a screen-space shockwave distortion, bloom, chromatic aberration, vignette and grain.
-  - Roses, petals, flowers and hearts are drawn procedurally into a texture atlas at startup. There are no image assets.
+  - Roses, tulips, sunflowers, daisies, lotus, cherry blossom, hibiscus, asters, marigolds, petals and hearts are drawn procedurally into a texture atlas at startup. There are no image assets.
 - **Audio** (`src/audio/`): all sounds are synthesized with Web Audio. Mic input goes through a high-pass filter into an onset detector. Recording mixes the canvas, the effect sounds and the mic with `MediaRecorder`.
 
 ## Run it locally
