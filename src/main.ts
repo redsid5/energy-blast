@@ -7,11 +7,12 @@ import './style.css';
 import * as THREE from 'three';
 import { Tracker, dist, type Pt } from './input/tracker';
 import { Audio } from './audio/audio';
-import { Gestures, type GEvent } from './gestures/engine';
+import { Gestures, type GEvent, openCount, palm, size as handSize } from './gestures/engine';
 import { Stage } from './fx/stage';
 import { Fireworks } from './fx/fireworks';
 import { hex } from './fx/particles';
 import { A } from './fx/atlas';
+import { heartXY } from './fx/heart';
 import { UI } from './ui/ui';
 import { Recorder } from './ui/recorder';
 
@@ -57,18 +58,18 @@ function onEvent(e: GEvent) {
     case 'clap': {
       const now = performance.now(); claps = claps.filter(t => now - t < 1800); claps.push(now);
       stage.shockwave(e.x, e.y, 0.7 + e.k * 0.5); stage.shake = 10 + e.k * 6; stage.ca = 0.6; audio.clap();
-      sparks(e.x, e.y, 260, ['#ffd36b', '#fff3c4', '#ffffff', '#ff9a3c'], Math.min(W, H) * 0.55, 1.1, 260, 2.6, 3);
-      for (let i = 0; i < 2; i++) stage.glow.emit({ x: e.x, y: e.y, life: 0.25, size: 260, color: [2.5, 2.2, 1.6, 1] });
+      sparks(e.x, e.y, 170, ['#ffd36b', '#fff3c4', '#ffffff', '#ff9a3c'], Math.min(W, H) * 0.45, 1.2, 200, 2.3, 3);
+      stage.glow.emit({ x: e.x, y: e.y, life: 0.3, size: 220, color: [1.8, 1.5, 1.1, 1] });
       ui.hit('clap', claps.length > 1 ? `×${claps.length}` : '');
       if (claps.length >= 3) { toast('CLAP ×3 · SKY SHOTS!', '#ffd36b'); fw.volley(4, 0.22); claps = []; } else toast(claps.length === 2 ? 'CLAP ×2' : 'CLAP', '#ffd36b');
       break;
     }
     case 'snap': {
       fx.pinkT = 1; nightHold = Math.max(nightHold, 0); audio.snap(); stage.shockwave(e.x, e.y, 0.6);
-      sparks(e.x, e.y, 140, ['#ff6fae', '#ffd1e6', '#ffffff'], 380, 1, 120, 2.4, 3);
-      sprites(e.x, e.y, 34, A.ROSE, 560, { life: 3.2, g: 260, size: [30, 58] });
-      sprites(e.x, e.y, 22, A.FLOWER, 480, { life: 3.2, g: 220, size: [26, 48] });
-      sprites(e.x, e.y, 40, A.PETAL, 420, { life: 3.4, g: 140, size: [16, 26] });
+      sparks(e.x, e.y, 90, ['#ff6fae', '#ffd1e6', '#ffffff'], 320, 1.1, 100, 2.2, 3);
+      sprites(e.x, e.y, 18, A.ROSE, 460, { life: 3.6, g: 200, size: [30, 54] });
+      sprites(e.x, e.y, 12, A.FLOWER, 400, { life: 3.6, g: 180, size: [26, 44] });
+      sprites(e.x, e.y, 30, A.PETAL, 360, { life: 4, g: 110, size: [16, 24] });
       roseRain = 6; petalRain = 8; ui.hit('snap'); toast('SNAP', '#ff8ac2');
       break;
     }
@@ -89,8 +90,8 @@ function onEvent(e: GEvent) {
     case 'heart': {
       audio.chime(); ui.hit('heart'); toast('♥', '#ff6fae'); fx.pinkT = Math.max(fx.pinkT, 0.5);
       const R = Math.max(90, e.r * 1.2);
-      for (let i = 0; i < 520; i++) {
-        const t = (i / 520) * Math.PI * 2, hx = 16 * Math.pow(Math.sin(t), 3), hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+      for (let i = 0; i < 360; i++) {
+        const t = (i / 360) * Math.PI * 2, hx = 16 * Math.pow(Math.sin(t), 3), hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
         const tx = e.x + (hx / 16) * R, ty = e.y + (hy / 16) * R - R * 0.1;
         stage.glow.emit({ x: e.x, y: e.y, tx, ty, life: 3.2, size: rnd(9, 14), color: [...hex(pick(['#ff4f9a', '#ff8ac2', '#ffd1e6']), 2.6), 1], kind: 2, spin: Math.random(), delay: rnd(0, 0.12) });
       }
@@ -124,7 +125,7 @@ function blast() {
   ch.k = 0; ch.full = 0; ch.beam = 1; ch.hinted = false; ch.twists = 0; ch.bx = x; ch.by = y; audio.humStop(); audio.beam(); audio.boom(true);
   stage.flash = 0.42; stage.ca = 1.4; stage.shake = 28; stage.shockwave(x, y, 1.6); setTimeout(() => stage.shockwave(x, y, 1.0), 180);
   toast('HAAAA!', '#9ff3ff'); ui.hit('charge');
-  sparks(x, y, 700, ['#ffffff', '#9ff3ff', '#5fe1ff', '#3d7bff'], Math.max(W, H) * 0.7, 1.4, 60, 3, 0);
+  sparks(x, y, 420, ['#ffffff', '#9ff3ff', '#5fe1ff', '#3d7bff'], Math.max(W, H) * 0.6, 1.5, 60, 2.6, 0);
   sprites(x, y, 110, [...A.FLOWER, ...A.PETAL, ...A.ROSE], Math.max(W, H) * 0.55, { life: 5, g: 240, size: [22, 52], up: 160 });
   // flower spiral: golden-angle (phyllotaxis) bloom expanding from the blast
   for (let i = 0; i < 120; i++) {
@@ -171,7 +172,7 @@ function updateCharge(dt: number, now: number) {
   stage.setBall(ch.x, ch.y, ch.r, ch.k > 0.01 ? ch.vis * (0.35 + ch.k * 0.65) : 0, ch.k);
   const bolts: number[][] = [];
   if (ch.k > 0.04 && ch.vis > 0.3) {
-    const tips: Pt[] = []; for (const h of tracker.freshHands()) for (const t of [4, 8, 12, 16, 20]) tips.push(h.pts[t]);
+    const tips: Pt[] = []; for (const h of tracker.view) for (const t of [4, 8, 12, 16, 20]) tips.push(h.pts[t]);
     const nb = Math.floor(1 + ch.k * 5);
     for (let b = 0; b < nb; b++) {
       if (Math.random() < 0.35) continue;
@@ -233,7 +234,7 @@ function updateDraw(dt: number) {
 // ---------- ambient ----------
 function updateAmbient(dt: number) {
   const W = stage.W, H = stage.H;
-  if (nightHold > 0) { nightHold -= dt; if (nightHold <= 0) fx.nightT = 0; if (Math.random() < dt * 0.35) fw.launch(W * rnd(0.08, 0.92), H * rnd(0.34, 0.52)); }
+  if (nightHold > 0) { nightHold -= dt; if (nightHold <= 0) fx.nightT = 0; if (finaleT <= 0 && Math.random() < dt * 0.35) fw.launch(W * rnd(0.08, 0.92), H * rnd(0.34, 0.52)); }
   fx.night += (fx.nightT - fx.night) * Math.min(1, dt * 1.2);
   if (fx.pinkT > 0) fx.pinkT = Math.max(0, fx.pinkT - dt * 0.12);
   fx.pink += (Math.min(1, fx.pinkT * 1.6) - fx.pink) * Math.min(1, dt * 3);
@@ -241,7 +242,108 @@ function updateAmbient(dt: number) {
   if (petalRain > 0) { petalRain -= dt; if (Math.random() < dt * 22) stage.sprites.emit({ x: rnd(0, W), y: -20, vx: rnd(-50, 50), vy: rnd(40, 110), drag: 0.3, g: 25, life: 8, size: rnd(14, 24), color: [1, 1, 1, 1], kind: 1, atlas: pick(A.PETAL), spin: rnd(-3, 3) }); }
   // sky rockets now and then, anywhere in the sky
   rocketT -= dt;
-  if (rocketT <= 0 && stage.bgOff > 0.5 && nightHold <= 0) { rocketT = rnd(4, 9); const n = Math.random() < 0.3 ? 2 : 1; for (let i = 0; i < n; i++) setTimeout(() => fw.launch(W * rnd(0.08, 0.92), H * rnd(0.08, 0.32)), i * 350); }
+  if (rocketT <= 0 && stage.bgOff > 0.5 && nightHold <= 0 && finaleT <= 0) { rocketT = rnd(4, 9); const n = Math.random() < 0.3 ? 2 : 1; for (let i = 0; i < n; i++) setTimeout(() => fw.launch(W * rnd(0.08, 0.92), H * rnd(0.08, 0.32)), i * 350); }
+}
+
+// ---------- lily bouquet: show your open hand (forearm in view) and you're holding lilies ----------
+const lily = { on: false, hold: 0, lost: 0, demo: false, px: 0, py: 0, speed: 0 };
+function updateLily(dt: number) {
+  const L = stage.lily, hs = tracker.view.map(h => h.pts);
+  // an open palm, fingers up, with the wrist well above the bottom edge (so the forearm is in frame)
+  let cand = hs.length === 1 ? hs.find(h => { const s = handSize(h); return openCount(h) >= 4 && h[12].y < h[0].y - s * 0.8 && h[0].y < stage.H - s * 1.1; }) : undefined;
+  // only a calm, held-up hand counts (so waving or reaching doesn't summon flowers)
+  if (cand) { const p = palm(cand), sp = lily.px ? Math.hypot(p.x - lily.px, p.y - lily.py) / Math.max(dt, 1e-3) : 0; lily.px = p.x; lily.py = p.y; lily.speed += (sp - lily.speed) * 0.2; if (lily.speed > handSize(cand) * 1.6 || performance.now() - gest.lastWaveT < 1500 || gest.heart || hm.active) cand = undefined; } else { lily.px = 0; lily.speed = 0; }
+  if (!lily.on) {
+    if (cand) { lily.hold += dt; if (lily.hold > 0.7) { lily.on = true; lily.lost = 0; L.open = 0; audio.chime(); ui.hit('lily'); } } else lily.hold = 0;
+  }
+  // follow whichever hand is nearest the bouquet (it keeps holding even if you close your hand around the stems)
+  let h: typeof hs[number] | null = null;
+  if (lily.on && hs.length) { let best = 1e9; for (const x of hs) { const p = palm(x), d = Math.hypot(p.x - L.gx, p.y - L.gy); if (d < best) { best = d; h = x; } } if (L.vis < 0.05) h = cand ?? hs[0]; }
+  if (lily.on && h) {
+    const p = palm(h), s = handSize(h), wx = h[0].x, wy = h[0].y;
+    const tx = p.x * 0.75 + wx * 0.25, ty = p.y * 0.75 + wy * 0.25;
+    let ux = h[9].x - wx, uy = h[9].y - wy; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
+    const k = L.vis < 0.05 ? 1 : 0.35;
+    L.gx += (tx - L.gx) * k; L.gy += (ty - L.gy) * k; L.ux += (ux - L.ux) * k; L.uy += (uy - L.uy) * k;
+    const nl = Math.hypot(L.ux, L.uy) || 1; L.ux /= nl; L.uy /= nl;
+    L.scale += (s * 1.6 - L.scale) * (L.vis < 0.05 ? 1 : 0.2);
+    L.vis = Math.min(1, L.vis + dt * 2.5); L.open = Math.min(1, L.open + dt / 1.8); lily.lost = 0;
+  } else if (lily.demo) {
+    L.gx = mouse.x || stage.W * 0.5; L.gy = mouse.y || stage.H * 0.7; L.ux = 0; L.uy = -1; L.scale = Math.min(stage.W, stage.H) * 0.14;
+    L.vis = Math.min(1, L.vis + dt * 2.5); L.open = Math.min(1, L.open + dt / 1.8);
+  } else if (lily.on) {
+    lily.lost += dt; L.vis = Math.max(0, L.vis - dt * 1.5); if (lily.lost > 1.2) { lily.on = false; lily.hold = 0; }
+  } else L.vis = Math.max(0, L.vis - dt * 1.5);
+  ui.on('lily', L.vis > 0.3);
+  // a few sparkles drift off the petal tips
+  if (L.vis > 0.5 && L.tips.length && Math.random() < dt * 10) { const t = pick(L.tips); stage.glow.emit({ x: t.x, y: t.y, vx: rnd(-20, 20), vy: rnd(-40, -10), drag: 1, life: rnd(1, 1.8), size: rnd(6, 10), color: [...hex(pick(['#ffd1e6', '#ffffff', '#ffe9a8']), 1.8), 1], kind: 3 }); }
+}
+
+
+// ---------- heart moment: hold heart hands -> it beats, fills with stars, then the finale ----------
+const hm = { active: false, hold: 0, beats: 0, nextBeat: 0, lost: 0 };
+function updateHeart(dt: number) {
+  const H = stage.heart, W = stage.W;
+  const g = gest.heart ?? (started && keys.has('KeyK') ? { x: mouse.x || W / 2, y: mouse.y || stage.H * 0.5, r: 120 } : null);
+  if (finaleT > 0) { H.vis = Math.max(0, H.vis - dt * 1.6); return; }
+  if (g) {
+    if (!hm.active) { hm.active = true; hm.hold = 0; hm.beats = 0; hm.nextBeat = 0.35; H.fill = 0; H.x = g.x; H.y = g.y; H.r = g.r; ui.hit('heart'); }
+    hm.lost = 0; hm.hold += dt;
+    H.x += (g.x - H.x) * 0.3; H.y += (g.y - H.y) * 0.3; H.r += (g.r - H.r) * 0.15;
+    H.vis = Math.min(1, H.vis + dt * 3); H.fill = Math.min(1, hm.hold / 3.0);
+    fx.pinkT = Math.max(fx.pinkT, 0.3 + 0.12 * hm.beats);
+    if (hm.hold >= hm.nextBeat) {
+      hm.beats++; hm.nextBeat += 0.85; H.beat = 1; audio.heartbeat(0.55 + hm.beats * 0.15); stage.shockwave(H.x, H.y, 0.18 + hm.beats * 0.05);
+      // a soft ring of light breathes out from the heart on every beat
+      for (let i = 0; i < 70; i++) { const [hx, hy] = heartXY((i / 70) * Math.PI * 2); stage.glow.emit({ x: H.x + hx * H.r, y: H.y + hy * H.r, vx: hx * 70, vy: hy * 70, drag: 1.2, life: 1.1, size: rnd(7, 10), color: [...hex(pick(['#ff6fae', '#ffd1e6', '#ffffff']), 1.6), 1], kind: 0 }); }
+      if (hm.beats === 2) { fx.nightT = 1; nightHold = Math.max(nightHold, 8); }
+      ui.hit('heart', '♥'.repeat(hm.beats));
+      if (hm.beats >= 4) finale(H.x, H.y, H.r);
+    }
+  } else if (hm.active) {
+    hm.lost += dt;
+    if (hm.lost > 0.35) { hm.active = false; if (hm.beats >= 1) onEvent({ type: 'heart', x: H.x, y: H.y, r: H.r }); }
+  }
+  if (!hm.active) H.vis = Math.max(0, H.vis - dt * 2);
+}
+
+// ---------- the finale: slow motion heart burst, lanterns, a heart in the sky, then the message ----------
+let finaleT = 0; const FIN = 18; let finDone: Record<string, boolean> = {};
+function finale(x: number, y: number, r: number) {
+  const W = stage.W, H = stage.H;
+  hm.active = false; finaleT = FIN; finDone = {}; ui.hit('heart', 'finale');
+  stage.heart.beat = 1; audio.heartbeat(1.3); setTimeout(() => audio.lullaby(), 400);
+  stage.flash = 0.35; stage.shockwave(x, y, 0.9); stage.ca = 0.5;
+  fx.nightT = 1; nightHold = FIN + 6; fx.pinkT = 1.4;
+  // the heart bursts outward, keeping its shape, in slow motion
+  for (let i = 0; i < 200; i++) {
+    const t = (i / 200) * Math.PI * 2, [hx, hy] = heartXY(t), sp = rnd(0.9, 1.15) * Math.max(W, H) * 0.42;
+    stage.glow.emit({ x: x + hx * r, y: y + hy * r, vx: hx * sp, vy: hy * sp, drag: 1.4, g: 30, life: rnd(2.2, 3), size: rnd(8, 13), color: [...hex(pick(['#ff4f9a', '#ff8ac2', '#ffd1e6', '#ffffff']), 2.2), 1], kind: 0 });
+    if (i % 2 === 0) stage.sprites.emit({ x: x + hx * r, y: y + hy * r, vx: hx * sp * 0.7, vy: hy * sp * 0.7, drag: 1.2, g: 60, life: rnd(4, 5.5), size: rnd(18, 34), color: [1, 1, 1, 1], kind: 1, atlas: pick([...A.PETAL, ...A.PETAL, ...A.ROSE]), spin: rnd(-2, 2) });
+  }
+  for (let i = 0; i < 24; i++) stage.sprites.emit({ x, y, vx: rnd(-160, 160), vy: rnd(-260, -80), drag: 0.8, g: -20, life: rnd(3, 4.5), size: rnd(26, 44), color: [1, 1, 1, 1], kind: 1, atlas: A.HEART, spin: rnd(-1, 1) });
+}
+function lantern(W: number, H: number) {
+  const x = rnd(W * 0.04, W * 0.96), vx = rnd(-8, 8), vy = -rnd(38, 70), life = rnd(11, 15), near = Math.random() < 0.3, k = near ? 1.5 : 1;
+  const base = { x, y: H + 30, vx, vy, drag: 0, g: -1.5, life };
+  stage.glow.emit({ ...base, size: 64 * k, color: [0.6, 0.27, 0.07, 1], kind: 0 }); // warm halo
+  stage.glow.emit({ ...base, size: 18 * k, color: [2.6, 1.4, 0.45, 1], kind: 0 }); // flame core
+}
+function updateFinale(dt: number) {
+  if (finaleT <= 0) { stage.timeScale += (1 - stage.timeScale) * Math.min(1, dt * 2); return; }
+  const W = stage.W, H = stage.H, e = FIN - finaleT; finaleT -= dt;
+  const once = (k: string, at: number, f: () => void) => { if (e >= at && !finDone[k]) { finDone[k] = true; f(); } };
+  // slow motion for the burst, then gently back to normal speed
+  const target = e < 3 ? 0.3 : 1; stage.timeScale += (target - stage.timeScale) * Math.min(1, dt * (e < 3 ? 6 : 0.9));
+  if (e > 1 && e < 11 && Math.random() < dt * 5) lantern(W, H);
+  once('petals', 1.2, () => { petalRain = 12; });
+  once('skyheart', 3.4, () => {
+    const cx = W / 2, cy = H * 0.24, R = Math.min(W, H) * 0.13; audio.chime();
+    for (let i = 0; i < 320; i++) { const [hx, hy] = heartXY((i / 320) * Math.PI * 2); stage.glow.emit({ x: cx + rnd(-W * 0.3, W * 0.3), y: H + 20, tx: cx + hx * R, ty: cy + hy * R, life: 5.2, size: rnd(10, 14), color: [...hex(pick(['#ff4f9a', '#ff8ac2', '#ffd1e6']), 2.3), 1], kind: 2, spin: Math.random(), delay: rnd(0, 0.5) }); }
+  });
+  once('text', 7.4, () => fw.launch(W / 2, H * 0.22, { text: MSG1, dur: 1.3, textCol: ['#ffffff', '#ffd1e6', '#ff8ac2', '#ffe9a8'], pal: ['#ff8ac2', '#ffd1e6', '#fff'] }));
+  once('willows', 11.5, () => { [0.1, 0.9, 0.2, 0.8].forEach((f, i) => setTimeout(() => fw.launch(W * f, H * rnd(0.2, 0.34), { kind: 'willow' }), i * 500)); });
+  once('hearts', 13, () => { for (let i = 0; i < 26; i++) stage.sprites.emit({ x: rnd(0, W), y: H + 20, vx: rnd(-20, 20), vy: rnd(-200, -110), drag: 0.25, g: -8, life: rnd(5, 7), size: rnd(22, 40), color: [1, 1, 1, 1], kind: 1, atlas: A.HEART, spin: rnd(-1, 1) }); });
 }
 
 // ---------- lighting look: rim light, heat haze, light shafts, lens streak, bokeh ----------
@@ -280,9 +382,10 @@ function drawDebug() {
   if (dbg.width !== W * d) { dbg.width = W * d; dbg.height = H * d; }
   dg.setTransform(d, 0, 0, d, 0, 0); dg.clearRect(0, 0, W, H); if (!showDbg) return;
   dg.lineWidth = 2;
-  for (const h of tracker.freshHands()) { dg.strokeStyle = 'rgba(95,225,255,.9)'; for (const [a, b] of BONES) { dg.beginPath(); dg.moveTo(h.pts[a].x, h.pts[a].y); dg.lineTo(h.pts[b].x, h.pts[b].y); dg.stroke(); } dg.fillStyle = '#fff'; for (const p of h.pts) { dg.beginPath(); dg.arc(p.x, p.y, 3, 0, 7); dg.fill(); } }
+  for (const h of tracker.view) { dg.strokeStyle = 'rgba(95,225,255,.9)'; for (const [a, b] of BONES) { dg.beginPath(); dg.moveTo(h.pts[a].x, h.pts[a].y); dg.lineTo(h.pts[b].x, h.pts[b].y); dg.stroke(); } dg.fillStyle = '#fff'; for (const p of h.pts) { dg.beginPath(); dg.arc(p.x, p.y, 3, 0, 7); dg.fill(); } }
   const f = tracker.freshFace(); if (f) { dg.fillStyle = 'rgba(255,111,174,.7)'; for (let i = 0; i < f.pts.length; i += 3) { const p = f.pts[i]; dg.fillRect(p.x - 1, p.y - 1, 2, 2); } }
-  dg.font = '600 12px Inter'; dg.fillStyle = '#fff'; dg.fillText(`smile ${gest.smile.toFixed(2)}  raw ${gest.smileRaw.toFixed(3)}  charge ${ch.k.toFixed(2)}`, 20, H - 24);
+  dg.font = '600 12px Inter'; dg.fillStyle = '#fff'; dg.fillText(`smile ${gest.smile.toFixed(2)}  charge ${ch.k.toFixed(2)}  tracking ${tracker.fps.toFixed(0)}fps  hands ${tracker.ms.hands.toFixed(0)}ms  mask ${tracker.ms.seg.toFixed(0)}ms  face ${tracker.ms.face.toFixed(0)}ms  res ${stage.quality.toFixed(2)}`, 20, H - 44);
+  const o = gest.onsets[gest.onsets.length - 1]; if (o) dg.fillText(`last sound: ${o.as}  pitch ${o.f}Hz  level ${o.peak}  ${((performance.now() - o.t) / 1000).toFixed(1)}s ago`, 20, H - 24);
 }
 
 // ---------- input ----------
@@ -302,7 +405,9 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyW') onEvent({ type: 'wave', x: m.x, y: m.y });
   else if (e.code === 'KeyM') { forceSmile = 3; onEvent({ type: 'smile', x: m.x, y: m.y }); }
   else if (e.code === 'KeyJ') onEvent({ type: 'heart', x: m.x, y: m.y, r: 90 });
+  else if (e.code === 'KeyN') finale(m.x || stage.W / 2, m.y || stage.H / 2, 120);
   else if (e.code === 'KeyI') onEvent({ type: 'miss', x: m.x, y: m.y });
+  else if (e.code === 'KeyL') { lily.demo = !lily.demo; if (lily.demo) { stage.lily.open = 0; audio.chime(); } }
 });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
@@ -332,19 +437,31 @@ $('hideBtn').onclick = () => document.body.classList.toggle('clean');
 $('recBtn').onclick = () => rec.toggle(stage, ($('rec4k') as HTMLInputElement).checked);
 
 let last = performance.now(), fpsT = 0, fpsN = 0;
+// adaptive resolution: if the machine can't hold ~45 fps, render a little smaller (it's barely visible, the lag is)
+let aT = 0, aN = 0, slowS = 0, fastS = 0;
+function adapt(dt: number) {
+  if (stage.recScale > 0) return;
+  aT += dt; aN++; if (aT < 1) return;
+  const f = aN / aT; aT = 0; aN = 0;
+  if (f < 44) { slowS++; fastS = 0; } else if (f > 57) { fastS++; slowS = 0; } else { slowS = 0; fastS = 0; }
+  if (slowS >= 2 && stage.quality > 0.55) { stage.quality = Math.max(0.55, stage.quality - 0.15); stage.resize(); slowS = 0; }
+  else if (fastS >= 6 && stage.quality < 1) { stage.quality = Math.min(1, stage.quality + 0.1); stage.resize(); fastS = 0; }
+}
 function frame(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   fw.W = stage.W; fw.H = stage.H;
   if (started) {
     const onset = audio.poll();
+    tracker.smooth(dt);
     gest.update(tracker.freshHands(), tracker.freshFace(), onset, now, stage.W, stage.H);
     for (const e of gest.events) onEvent(e);
-    updateCharge(dt, now); updateFace(dt); updateDraw(dt); updateAmbient(dt); updateLook(dt);
+    updateCharge(dt, now); updateFace(dt); updateDraw(dt); updateAmbient(dt); updateLook(dt); updateLily(dt); updateHeart(dt); updateFinale(dt);
     const pw = $('power'); if (ch.k > 0.02 && ch.vis > 0.3 && ch.beam <= 0) { pw.style.opacity = '1'; pw.style.transform = `translate(${ch.x}px, ${ch.y - ch.r * 2.2 - 30}px) translate(-50%, -50%) scale(${1 + ch.k * 0.25})`; pw.textContent = `POWER ${Math.floor(ch.k * 9001).toLocaleString()}${ch.k >= 1 ? '!!' : ''}`; pw.classList.toggle('max', ch.k >= 1); } else pw.style.opacity = '0';
     ui.meter('charge', ch.k); ui.meter('smile', Math.max(gest.smile, forceSmile > 0 ? 1 : 0)); ui.on('charge', ch.k > 0.02);
   }
-  fw.update(dt);
+  fw.update(dt * stage.timeScale);
   stage.render(dt, fx);
+  adapt(dt);
   drawDebug();
   fpsN++; fpsT += dt; if (fpsT > 0.5) { ui.status(tracker, audio, fpsN / fpsT); fpsN = 0; fpsT = 0; }
   requestAnimationFrame(frame);
@@ -352,4 +469,4 @@ function frame(now: number) {
 requestAnimationFrame(frame);
 
 // test / automation hook
-(window as any).__eb = { tracker, gest, stage, ch, fx, onEvent, blast, start, get started() { return started; } };
+(window as any).__eb = { tracker, gest, stage, ch, fx, onEvent, blast, start, finale, hm, audio, finT: () => finaleT, get started() { return started; } };
