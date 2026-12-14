@@ -52,7 +52,7 @@ export class Audio {
     const rms = Math.sqrt(sum / this.td.length);
     this.level = this.level * 0.8 + Math.min(1, rms * 8) * 0.2;
     const now = performance.now();
-    const hit = pk > 0.16 && pk > this.base * 7 && now - this.lastOnset > 180;
+    const hit = pk > 0.07 && pk > this.base * 5 && now - this.lastOnset > 150;
     this.base = this.base * 0.95 + rms * 0.05;
     if (!hit) return null;
     this.lastOnset = now;
