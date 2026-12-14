@@ -34,6 +34,8 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 
 #bar { position: absolute; right: 20px; bottom: 20px; z-index: 3; display: flex; gap: 8px; transition: opacity .3s; }
 #bar button { padding: 10px 16px; display: flex; align-items: center; gap: 8px; }
+#bar .q4k { display: flex; align-items: center; gap: 6px; padding: 10px 14px; font: 700 13px Inter; cursor: pointer; }
+#bar .q4k input { accent-color: #5fe1ff; }
 #bar .rec { width: 10px; height: 10px; border-radius: 50%; background: #ff4d4d; }
 #recBtn.on { background: rgba(255, 60, 60, .35); }
 #recBtn.on .rec { animation: blink 1s infinite; }

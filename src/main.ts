@@ -187,7 +187,7 @@ function updateCharge(dt: number, now: number) {
   stage.setBolts(bolts);
   // beam after release
   if (ch.beam > 0) { ch.beam = Math.max(0, ch.beam - dt * 0.9); stage.setBeam(ch.bx, ch.by, Math.min(stage.W, stage.H) * 0.3 * ch.beam, Math.pow(ch.beam, 0.6)); } else stage.setBeam(0, 0, 0, 0);
-  fx.aura = Math.max(ch.k > 0.02 ? 0.3 + ch.k * 0.9 : 0, ch.beam);
+  fx.aura = Math.max(ch.k > 0.02 ? 0.25 + ch.k * 0.6 : 0, ch.beam * 0.6);
   fx.auraCol.setRGB(...(ch.k > 0.7 ? [1.0, 0.82, 0.35] : [0.35, 0.85, 1.0]) as [number, number, number]);
 }
 
@@ -242,6 +242,35 @@ function updateAmbient(dt: number) {
   if (stage.moon.visT > 0 && fx.night < 0.1 && gest.smile < 0.3 && stage.moon.wave <= 0 && forceSmile <= 0) stage.moon.visT = Math.max(0, stage.moon.visT - dt * 0.15);
   if (fx.night > 0.5) stage.moon.visT = 1;
   stage.moon.smileT = Math.max(stage.moon.smileT - dt * 0.2, gest.smile);
+}
+
+// ---------- lighting look: rim light, heat haze, light shafts, lens streak, bokeh ----------
+let fireflyT = 0;
+function updateLook(dt: number) {
+  const W = stage.W, H = stage.H, lerpK = Math.min(1, dt * 5);
+  const charging = ch.k > 0.02 && ch.vis > 0.3;
+  // rim light colour + strength follow whatever is happening
+  let rim = fx.night * 0.35, rc: [number, number, number] = [0.55, 0.7, 1.0];
+  if (fx.pink > 0.05) { rim = Math.max(rim, fx.pink * 0.9); rc = [1.0, 0.35, 0.65]; }
+  if (charging) { rim = Math.max(rim, 0.35 + ch.k * 0.9); rc = ch.k > 0.7 ? [1.0, 0.78, 0.35] : [0.35, 0.85, 1.0]; }
+  if (ch.beam > 0) { rim = Math.max(rim, ch.beam * 1.0); rc = [0.6, 0.9, 1.0]; }
+  stage.rim += (rim - stage.rim) * lerpK; stage.rimCol.lerp(new THREE.Color(...rc), lerpK);
+  // heat haze around the ball
+  if (charging) stage.haze.set(ch.x / W, 1 - ch.y / H, (ch.r * 3.2) / H, ch.k); else stage.haze.w *= 0.9;
+  // light source for shafts + streak
+  let rays = 0, streak = 0;
+  if (ch.beam > 0) { stage.lightPos.set(ch.bx / W, 1 - ch.by / H); rays = ch.beam * 0.7; streak = ch.beam * 0.6; }
+  else if (charging) { stage.lightPos.set(ch.x / W, 1 - ch.y / H); rays = 0.25 + ch.k * 0.6; streak = 0.3 + ch.k * 0.9; }
+  else if (stage.moon.vis > 0.2) { stage.lightPos.set(stage.moon.x / W, 1 - stage.moon.y / H); rays = 0.12 * stage.moon.vis; }
+  stage.rays += (rays - stage.rays) * lerpK; stage.streak += (streak - stage.streak) * lerpK;
+  // floating bokeh fireflies once the sky is out (depth + romance)
+  if (stage.bgOff > 0.5 || fx.night > 0.3) {
+    fireflyT += dt;
+    if (fireflyT > 0.18) { fireflyT = 0;
+      const warm = Math.random() < 0.6, near = Math.random() < 0.25;
+      stage.glow.emit({ x: rnd(0, W), y: rnd(H * 0.2, H * 1.05), vx: rnd(-12, 12), vy: rnd(-26, -6), drag: 0, life: rnd(6, 10), size: near ? rnd(46, 80) : rnd(10, 22), color: [...hex(warm ? pick(['#ffd9a0', '#ffc27a']) : pick(['#ffb3d9', '#b3d1ff']), near ? 0.55 : 1.4), near ? 0.22 : 0.8], kind: 3 });
+    }
+  }
 }
 
 // ---------- debug skeleton ----------
@@ -302,7 +331,7 @@ $('dbgBtn').onclick = () => { showDbg = !showDbg; };
 $('bgBtn').onclick = () => toggleBg();
 function toggleBg() { stage.bgOffT = stage.bgOffT > 0.5 ? 0 : 1; tracker.bgRemove = stage.bgOffT > 0.5; $('bgBtn').textContent = stage.bgOffT > 0.5 ? 'Background: removed' : 'Background: room'; }
 $('hideBtn').onclick = () => document.body.classList.toggle('clean');
-$('recBtn').onclick = () => rec.toggle();
+$('recBtn').onclick = () => rec.toggle(stage, ($('rec4k') as HTMLInputElement).checked);
 
 let last = performance.now(), fpsT = 0, fpsN = 0;
 function frame(now: number) {
@@ -312,7 +341,7 @@ function frame(now: number) {
     const onset = audio.poll();
     gest.update(tracker.freshHands(), tracker.freshFace(), onset, now, stage.W, stage.H);
     for (const e of gest.events) onEvent(e);
-    updateCharge(dt, now); updateFace(dt); updateDraw(dt); updateAmbient(dt);
+    updateCharge(dt, now); updateFace(dt); updateDraw(dt); updateAmbient(dt); updateLook(dt);
     const pw = $('power'); if (ch.k > 0.02 && ch.vis > 0.3 && ch.beam <= 0) { pw.style.opacity = '1'; pw.style.transform = `translate(${ch.x}px, ${ch.y - ch.r * 2.2 - 30}px) translate(-50%, -50%) scale(${1 + ch.k * 0.25})`; pw.textContent = `POWER ${Math.floor(ch.k * 9001).toLocaleString()}${ch.k >= 1 ? '!!' : ''}`; pw.classList.toggle('max', ch.k >= 1); } else pw.style.opacity = '0';
     ui.meter('charge', ch.k); ui.meter('smile', Math.max(gest.smile, forceSmile > 0 ? 1 : 0)); ui.on('charge', ch.k > 0.02);
   }
