@@ -16,13 +16,14 @@ Every effect is triggered live by what you do in front of the webcam. Nothing is
 | 🫰 Snap your fingers | Pink wave, roses burst from your fingers, petals rain down |
 | 👋 Wave | Sky rockets launch from your hand |
 | 😊 Smile | A flower crown grows on your head and your cheeks blush |
-| 🫶 Heart hands | A heart made of light |
+| 🫶 Heart hands | Hold it: the heart beats and fills with stars. After four beats: slow-motion petal burst, floating lanterns, a heart in the sky, then the message |
 | ☝️ Point with one finger | Draw with light |
+| 🌸 Hold up your open hand with your forearm in view | You're holding a bouquet of lilies made of glowing points and lines; they bloom, sway and turn in 3D and stay in your hand when you close it |
 | 🤍 Sign "I miss you" (ASL: index finger touches your chin, then pulls away) | Fireworks reply with a message |
 
 The two sky messages can be changed on the start screen or with `?msg=...&reply=...` in the URL.
 
-No webcam? Use **Try with mouse & keyboard**: drag circles to charge, then `C` clap, `S` snap, `W` wave, `M` smile, `J` heart, hold `P` to draw, `I` for the sign, `Space` to fire.
+No webcam? Use **Try with mouse & keyboard**: drag circles to charge, then `C` clap, `S` snap, `W` wave, `M` smile, `J` heart, hold `K` for the heartbeat, `N` for the finale, hold `P` to draw, `I` for the sign, `L` for the lilies, `Space` to fire.
 
 Your room is removed by default, so only you show against a night sky (body segmentation runs every frame). Press `B` or the Background button to bring the room back.
 
@@ -46,6 +47,8 @@ mic ─────► transient detector + spectral centroid ──────
   - The camera feed is composited in a shader: the body mask creates the flame-like aura and lets the room darken behind you at night while you stay visible.
   - Particles are stateless on the GPU. Each one stores its spawn state once, and the vertex shader computes its position at any time in closed form (drag, gravity, or homing toward a target for the sky writing). Up to 69,000 particles live at once with no per-particle CPU work.
   - The energy ball and beam are procedural noise shaders. Post-processing adds a screen-space shockwave distortion, bloom, chromatic aberration, vignette and grain.
+  - Performance: each camera frame is processed once (`requestVideoFrameCallback`), the body mask is smoothed with canvas blending (no GPU readback), effects follow hands eased at screen rate, and resolution adapts if the frame rate drops.
+  - Claps and snaps are heard by an AudioWorklet on the audio thread, which only accepts sharp transients, so frame-rate dips don't drop them.
   - Roses, tulips, sunflowers, daisies, lotus, cherry blossom, hibiscus, asters, marigolds, petals and hearts are drawn procedurally into a texture atlas at startup. There are no image assets.
 - **Audio** (`src/audio/`): all sounds are synthesized with Web Audio. Mic input goes through a high-pass filter into an onset detector. Recording mixes the canvas, the effect sounds and the mic with `MediaRecorder`.
 
