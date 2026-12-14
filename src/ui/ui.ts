@@ -10,8 +10,9 @@ const LIST: [string, string, string, boolean][] = [
   ['heart', '🫶', 'Heart hands', false],
   ['draw', '☝️', 'Draw with light', false],
   ['miss', '🤍', '“I miss you” sign', false],
+  ['lily', '🌸', 'Lily bouquet', false],
 ];
-const KEYS: Record<string, string> = { charge: 'Space / drag', clap: 'C', snap: 'S', wave: 'W', smile: 'M', heart: 'J', draw: 'hold P', miss: 'I' };
+const KEYS: Record<string, string> = { charge: 'Space / drag', clap: 'C', snap: 'S', wave: 'W', smile: 'M', heart: 'hold K · N finale', draw: 'hold P', miss: 'I', lily: 'L' };
 
 export class UI {
   private rows: Record<string, HTMLLIElement> = {};
