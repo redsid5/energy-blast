@@ -35,7 +35,7 @@ const rec = new Recorder($('gl') as HTMLCanvasElement, audio);
 // ---------- effect state ----------
 const fx = { aura: 0, auraCol: new THREE.Color(0.35, 0.85, 1), night: 0, nightT: 0, pink: 0, pinkT: 0, warm: 0 };
 const ch = { k: 0, x: 0, y: 0, r: 0, vis: 0, ang: null as number | null, hist: [] as { x: number; y: number; t: number }[], full: 0, sepHist: [] as { t: number; s: number }[], beam: 0, bx: 0, by: 0, hinted: false, twists: 0 };
-let crown = 0, petalRain = 0, roseRain = 0, nightHold = 0, claps: number[] = [];
+let rocketT = 5, crown = 0, petalRain = 0, roseRain = 0, nightHold = 0, claps: number[] = [];
 let lastDraw: Pt | null = null, hue = 0, demo = false, started = false;
 const mouse = { x: 0, y: 0, down: false };
 let forceSmile = 0;
@@ -73,14 +73,15 @@ function onEvent(e: GEvent) {
       break;
     }
     case 'wave': {
-      stage.moon.visT = 1; stage.moon.wave = 2.6; audio.sparkle(); ui.hit('wave');
+      audio.sparkle(); ui.hit('wave');
+      // wave = sky rockets launched from your hand
+      for (let i = 0; i < 3; i++) setTimeout(() => fw.launchFrom(e.x + rnd(-40, 40), e.y, stage.W * rnd(0.15, 0.85), stage.H * rnd(0.1, 0.3)), i * 220);
       for (let i = 0; i < 120; i++) { const c = new THREE.Color().setHSL(i / 120, 1, 0.6); stage.glow.emit({ x: e.x + rnd(-60, 60), y: e.y + rnd(-60, 60), vx: rnd(-90, 90), vy: rnd(-160, -40), drag: 1.5, g: 40, life: rnd(1, 1.8), size: rnd(8, 12), color: [c.r * 2.4, c.g * 2.4, c.b * 2.4, 1], kind: 3 }); }
-      const b = $('bubble'); b.style.left = `${stage.moon.x - stage.moon.size * 1.25}px`; b.style.top = `${stage.moon.y - stage.moon.size * 0.9}px`; b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 2200);
       toast('HI!', '#9ff3ff');
       break;
     }
     case 'smile': {
-      audio.chime(); ui.hit('smile'); stage.moon.visT = 1;
+      audio.chime(); ui.hit('smile');
       const f = gest.faceBox; if (f) for (const p of f.top) sparks(p.x, p.y - f.w * 0.1, 14, ['#ffd36b', '#ffffff', '#ffb3cf'], 160, 1.2, -40, 2.2, 3);
       sprites(e.x, e.y - 40, 16, A.PETAL, 260, { life: 3, g: 120, size: [14, 24], up: 120 });
       break;
@@ -105,11 +106,11 @@ function onEvent(e: GEvent) {
       break;
     }
     case 'release': {
-      if (ch.k >= 0.99 && ch.beam <= 0) { ch.x = e.x; ch.y = e.y; blast(); }
+      if (ch.k >= 0.85 && ch.beam <= 0) { ch.x = e.x; ch.y = e.y; blast(); }
       break;
     }
     case 'miss': {
-      ui.hit('miss'); toast('I miss you', '#ffd1e6'); audio.chime(); fx.pinkT = Math.max(fx.pinkT, 0.7); stage.moon.visT = 1; stage.moon.smileT = 1;
+      ui.hit('miss'); toast('I miss you', '#ffd1e6'); audio.chime(); fx.pinkT = Math.max(fx.pinkT, 0.7);
       fx.nightT = 1; nightHold = 20;
       fw.launch(W / 2, H * 0.42, { text: MSG2, textCol: ['#ff4f9a', '#ffd1e6', '#ffffff', '#ff8ac2'], dur: 1.15, pal: ['#ff4f9a', '#ffd1e6', '#fff'] });
       setTimeout(() => { for (let i = 0; i < 30; i++) stage.sprites.emit({ x: rnd(0, W), y: H + 20, vx: rnd(-20, 20), vy: rnd(-260, -140), drag: 0.3, g: -10, life: rnd(4, 6), size: rnd(24, 44), color: [1, 1, 1, 1], kind: 1, atlas: A.HEART, spin: rnd(-1, 1) }); fw.volley(4, 0.35, 0.08, 0.22); }, 1300);
@@ -152,17 +153,18 @@ function updateCharge(dt: number, now: number) {
     const rad = Math.hypot(c.x - mx, c.y - my), a = Math.atan2(c.y - my, c.x - mx);
     let gain = 0; if (ch.ang !== null && rad > Math.min(stage.W, stage.H) * 0.018) { let d = a - ch.ang; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; gain = Math.min(Math.abs(d), 0.6); }
     ch.ang = a;
-    if (ch.k < 1) { ch.k = clamp(ch.k + (gain / (Math.PI * 2)) * 0.32 + dt * 0.07, 0, 1); if (ch.k > 0.02) audio.humStart(); }
+    if (gest.fist) gain = 0; // a fist only charges by twisting
+    if (ch.k < 1) { ch.k = clamp(ch.k + (gain / (Math.PI * 2)) * 0.32, 0, 1); if (ch.k > 0.02) audio.humStart(); }
     if (!ch.hinted && ch.k > 0.04 && ch.k < 0.5) { ch.hinted = true; toast(gest.fist ? 'Twist your fist ⟲⟳' : 'Move your hands in circles ↻', '#9ff3ff'); }
     ch.sepHist.push({ t: now, s: sep }); while (ch.sepHist.length && now - ch.sepHist[0].t > 320) ch.sepHist.shift();
     if (ch.k >= 1) {
       if (!ch.full) { ch.full = now; toast(gest.fist ? 'FULL POWER — OPEN YOUR HAND!' : 'FULL POWER — PUSH!', '#ffd36b'); audio.boom(); stage.shockwave(ch.x, ch.y, 0.5); }
       const s0 = ch.sepHist[0]?.s ?? sep, pushed = sep > s0 * 1.35;
-      if (pushed || now - ch.full > 1600) blast();
+      if (!gest.fist && pushed) blast(); // fist fires on 'release' (opening the hand)
     }
   } else {
     ch.ang = null; ch.hist = []; ch.vis += (0 - ch.vis) * 0.06;
-    if (ch.k >= 1 && ch.full) blast(); else ch.k = Math.max(0, ch.k - dt * 0.05);
+    ch.k = Math.max(0, ch.k - dt * (ch.full ? 0.08 : 0.5)); if (ch.k < 0.85) ch.full = 0;
   }
   if (ch.k < 0.01 && !c) audio.humStop(); else audio.humSet(ch.k);
   // visuals
@@ -187,15 +189,13 @@ function updateCharge(dt: number, now: number) {
   stage.setBolts(bolts);
   // beam after release
   if (ch.beam > 0) { ch.beam = Math.max(0, ch.beam - dt * 0.9); stage.setBeam(ch.bx, ch.by, Math.min(stage.W, stage.H) * 0.3 * ch.beam, Math.pow(ch.beam, 0.6)); } else stage.setBeam(0, 0, 0, 0);
-  fx.aura = Math.max(ch.k > 0.02 ? 0.25 + ch.k * 0.6 : 0, ch.beam * 0.6);
+  fx.aura = ch.beam * 0.35; // no body aura while charging; a brief one only when it fires
   fx.auraCol.setRGB(...(ch.k > 0.7 ? [1.0, 0.82, 0.35] : [0.35, 0.85, 1.0]) as [number, number, number]);
 }
 
 // ---------- continuous face effects ----------
 function updateFace(dt: number) {
   const s = Math.max(gest.smile, forceSmile > 0 ? 1 : 0);
-  stage.moon.smileT = Math.max(s, stage.moon.smileT * 0.98);
-  if (s > 0.5) stage.moon.visT = 1;
   crown += ((s > 0.45 ? 1 : 0) - crown) * Math.min(1, dt * (s > 0.45 ? 3 : 1.2));
   fx.warm += (s * 0.8 - fx.warm) * 0.08;
   stage.face.begin();
@@ -239,9 +239,9 @@ function updateAmbient(dt: number) {
   fx.pink += (Math.min(1, fx.pinkT * 1.6) - fx.pink) * Math.min(1, dt * 3);
   if (roseRain > 0) { roseRain -= dt; if (Math.random() < dt * 14) stage.sprites.emit({ x: rnd(0, W), y: -40, vx: rnd(-30, 30), vy: rnd(60, 160), drag: 0.2, g: 40, life: 7, size: rnd(30, 56), color: [1, 1, 1, 1], kind: 1, atlas: pick(A.ROSE), spin: rnd(-1.5, 1.5) }); }
   if (petalRain > 0) { petalRain -= dt; if (Math.random() < dt * 22) stage.sprites.emit({ x: rnd(0, W), y: -20, vx: rnd(-50, 50), vy: rnd(40, 110), drag: 0.3, g: 25, life: 8, size: rnd(14, 24), color: [1, 1, 1, 1], kind: 1, atlas: pick(A.PETAL), spin: rnd(-3, 3) }); }
-  if (stage.moon.visT > 0 && fx.night < 0.1 && gest.smile < 0.3 && stage.moon.wave <= 0 && forceSmile <= 0) stage.moon.visT = Math.max(0, stage.moon.visT - dt * 0.15);
-  if (fx.night > 0.5) stage.moon.visT = 1;
-  stage.moon.smileT = Math.max(stage.moon.smileT - dt * 0.2, gest.smile);
+  // sky rockets now and then, anywhere in the sky
+  rocketT -= dt;
+  if (rocketT <= 0 && stage.bgOff > 0.5 && nightHold <= 0) { rocketT = rnd(4, 9); const n = Math.random() < 0.3 ? 2 : 1; for (let i = 0; i < n; i++) setTimeout(() => fw.launch(W * rnd(0.08, 0.92), H * rnd(0.08, 0.32)), i * 350); }
 }
 
 // ---------- lighting look: rim light, heat haze, light shafts, lens streak, bokeh ----------
@@ -250,25 +250,23 @@ function updateLook(dt: number) {
   const W = stage.W, H = stage.H, lerpK = Math.min(1, dt * 5);
   const charging = ch.k > 0.02 && ch.vis > 0.3;
   // rim light colour + strength follow whatever is happening
-  let rim = fx.night * 0.35, rc: [number, number, number] = [0.55, 0.7, 1.0];
-  if (fx.pink > 0.05) { rim = Math.max(rim, fx.pink * 0.9); rc = [1.0, 0.35, 0.65]; }
-  if (charging) { rim = Math.max(rim, 0.35 + ch.k * 0.9); rc = ch.k > 0.7 ? [1.0, 0.78, 0.35] : [0.35, 0.85, 1.0]; }
-  if (ch.beam > 0) { rim = Math.max(rim, ch.beam * 1.0); rc = [0.6, 0.9, 1.0]; }
+  let rim = fx.night * 0.12, rc: [number, number, number] = [0.55, 0.7, 1.0];
+  if (fx.pink > 0.05) { rim = Math.max(rim, fx.pink * 0.35); rc = [1.0, 0.35, 0.65]; }
+  if (ch.beam > 0) { rim = Math.max(rim, ch.beam * 0.4); rc = [0.6, 0.9, 1.0]; }
   stage.rim += (rim - stage.rim) * lerpK; stage.rimCol.lerp(new THREE.Color(...rc), lerpK);
   // heat haze around the ball
-  if (charging) stage.haze.set(ch.x / W, 1 - ch.y / H, (ch.r * 3.2) / H, ch.k); else stage.haze.w *= 0.9;
+  if (charging) stage.haze.set(ch.x / W, 1 - ch.y / H, (ch.r * 1.4) / H, ch.k * 0.6); else stage.haze.w *= 0.9;
   // light source for shafts + streak
   let rays = 0, streak = 0;
   if (ch.beam > 0) { stage.lightPos.set(ch.bx / W, 1 - ch.by / H); rays = ch.beam * 0.7; streak = ch.beam * 0.6; }
-  else if (charging) { stage.lightPos.set(ch.x / W, 1 - ch.y / H); rays = 0.25 + ch.k * 0.6; streak = 0.3 + ch.k * 0.9; }
-  else if (stage.moon.vis > 0.2) { stage.lightPos.set(stage.moon.x / W, 1 - stage.moon.y / H); rays = 0.12 * stage.moon.vis; }
+  else if (charging) { stage.lightPos.set(ch.x / W, 1 - ch.y / H); rays = ch.k * 0.15; streak = ch.k * 0.35; }
   stage.rays += (rays - stage.rays) * lerpK; stage.streak += (streak - stage.streak) * lerpK;
   // floating bokeh fireflies once the sky is out (depth + romance)
   if (stage.bgOff > 0.5 || fx.night > 0.3) {
     fireflyT += dt;
-    if (fireflyT > 0.18) { fireflyT = 0;
+    if (fireflyT > 0.7) { fireflyT = 0;
       const warm = Math.random() < 0.6, near = Math.random() < 0.25;
-      stage.glow.emit({ x: rnd(0, W), y: rnd(H * 0.2, H * 1.05), vx: rnd(-12, 12), vy: rnd(-26, -6), drag: 0, life: rnd(6, 10), size: near ? rnd(46, 80) : rnd(10, 22), color: [...hex(warm ? pick(['#ffd9a0', '#ffc27a']) : pick(['#ffb3d9', '#b3d1ff']), near ? 0.55 : 1.4), near ? 0.22 : 0.8], kind: 3 });
+      stage.glow.emit({ x: rnd(0, W), y: rnd(H * 0.2, H * 1.05), vx: rnd(-12, 12), vy: rnd(-26, -6), drag: 0, life: rnd(6, 10), size: near ? rnd(30, 50) : rnd(8, 14), color: [...hex(warm ? pick(['#ffd9a0', '#ffc27a']) : pick(['#ffb3d9', '#b3d1ff']), near ? 0.45 : 1.1), near ? 0.15 : 0.55], kind: 3 });
     }
   }
 }
@@ -298,7 +296,7 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyF') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); }
   else if (e.code === 'KeyR') reset();
   else if (!started) return;
-  else if (e.code === 'Space') { e.preventDefault(); if (ch.k < 1) { ch.k = 1; ch.vis = 1; ch.x = m.x || stage.W / 2; ch.y = m.y || stage.H / 2; ch.r = 60; ch.full = performance.now() - 1500; } }
+  else if (e.code === 'Space') { e.preventDefault(); if (ch.beam <= 0) { ch.k = 1; ch.vis = 1; ch.x = m.x || stage.W / 2; ch.y = m.y || stage.H / 2; ch.r = 50; blast(); } }
   else if (e.code === 'KeyC') onEvent({ type: 'clap', x: m.x, y: m.y, k: 1, audio: false });
   else if (e.code === 'KeyS') onEvent({ type: 'snap', x: m.x, y: m.y, audio: false });
   else if (e.code === 'KeyW') onEvent({ type: 'wave', x: m.x, y: m.y });
@@ -309,7 +307,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
 addEventListener('pointerdown', e => { if ((e.target as HTMLElement).closest('button,input,summary,#intro')) return; mouse.down = true; mouse.x = e.clientX; mouse.y = e.clientY; audio.ensure(); });
-addEventListener('pointerup', () => { mouse.down = false; });
+addEventListener('pointerup', () => { mouse.down = false; if (demo && ch.k >= 1 && ch.beam <= 0) blast(); });
 
 function reset() { stage.glow.clear(); stage.sprites.clear(); fw.shells = []; fw.fountains = []; Object.assign(fx, { nightT: 0, pinkT: 0 }); nightHold = 0; roseRain = petalRain = 0; ch.k = 0; ch.full = 0; ch.beam = 0; audio.humStop(); }
 
