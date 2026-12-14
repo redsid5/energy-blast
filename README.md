@@ -24,6 +24,8 @@ The two sky messages can be changed on the start screen or with `?msg=...&reply=
 
 No webcam? Use **Try with mouse & keyboard**: drag circles to charge, then `C` clap, `S` snap, `W` wave, `M` smile, `J` heart, hold `P` to draw, `I` for the sign, `Space` to fire.
 
+Your room is removed by default, so only you show against a night sky (body segmentation runs every frame). Press `B` or the Background button to bring the room back.
+
 While running: `H` hides the UI, `D` shows the tracking skeleton, `F` fullscreen, `R` reset. **Record** saves a video of the effects with sound.
 
 ## How it works
@@ -35,7 +37,7 @@ webcam ──► MediaPipe Hands (21 pts × 2) ─┐
 mic ─────► transient detector + spectral centroid ───────────────────┘
 ```
 
-- **Tracking**: three MediaPipe models run on every frame (face every 2nd, body mask every 3rd). Landmarks are mapped to mirrored screen space and smoothed with a [One Euro filter](https://gery.casiez.net/1euro/), so effects stay steady when you hold still but don't lag when you move fast.
+- **Tracking**: three MediaPipe models run on every frame (hands every frame; with background removal on, the body mask every frame and the face every 3rd). Landmarks are mapped to mirrored screen space and smoothed with a [One Euro filter](https://gery.casiez.net/1euro/), so effects stay steady when you hold still but don't lag when you move fast.
 - **Gesture engine** (`src/gestures/engine.ts`): hand shapes, motion and sound are fused. A sharp sound counts as a clap if your palms are close together, or a snap if your thumb and middle finger just touched; with no mic it falls back to vision only. The circling motion that charges the ball is measured by accumulating angle around the moving centre of your hands. The smile is measured relative to your own neutral face, which is learned during the first seconds, so it works for different faces.
 - **Rendering** (`src/fx/`): three.js with custom GLSL.
   - The camera feed is composited in a shader: the body mask creates the flame-like aura and lets the room darken behind you at night while you stay visible.
