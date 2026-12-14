@@ -48,6 +48,7 @@ export class Tracker {
   maskVersion = 0;
   private rawCanvas = document.createElement('canvas');
   private ema = new Float32Array(256 * 144);
+  private rawFace: { x: number; y: number }[] | null = null; private rawFaceT = 0;
   private out = new ImageData(256, 144);
   camOn = false;
   ready = { hands: false, face: false, seg: false };
@@ -81,7 +82,7 @@ export class Tracker {
   }
 
   async start() {
-    const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 60 } }, audio: false });
+    const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 60 } }, audio: false });
     this.video.srcObject = st; await this.video.play(); this.camOn = true;
     const lite = navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4;
     try {
@@ -113,8 +114,9 @@ export class Tracker {
       this.busy = true; this.frame++;
       try {
         if (this.mpHands) await this.mpHands.send({ image: this.video });
-        if (this.mpSeg && (this.bgRemove || this.frame % 3 === 1)) await this.mpSeg.send({ image: this.video });
-        if (this.mpFace && this.frame % (this.bgRemove ? 3 : 2) === 0) await this.mpFace.send({ image: this.video });
+        // hands every frame (gestures need it); body mask and face alternate so tracking stays fast
+        if (this.mpSeg && this.frame % 2 === 1) await this.mpSeg.send({ image: this.video });
+        else if (this.mpFace && this.frame % 4 === 0) await this.mpFace.send({ image: this.video });
       } catch (e) { console.warn(e); }
       this.busy = false;
     }
@@ -146,6 +148,7 @@ export class Tracker {
     const f = r.multiFaceLandmarks?.[0];
     if (!f) { this.face = null; this.faceFilters.forEach(x => x.reset()); return; }
     if (!this.faceFilters.length) for (let i = 0; i < f.length; i++) this.faceFilters.push(new PtFilter());
+    this.rawFace = f.map((p: any) => ({ x: p.x, y: p.y })); this.rawFaceT = performance.now();
     this.face = { pts: f.map((p: any, i: number) => this.faceFilters[i].f(this.toScreen(p.x, p.y, p.z), t)) };
     this.lastFaceT = performance.now();
   }
@@ -163,7 +166,15 @@ export class Tracker {
       e[i] += d * (Math.abs(d) > 0.45 ? 0.8 : 0.32);
       o[i * 4] = o[i * 4 + 1] = o[i * 4 + 2] = 255; o[i * 4 + 3] = e[i] * 255;
     }
-    this.maskCanvas.getContext('2d')!.putImageData(this.out, 0, 0);
+    const mg = this.maskCanvas.getContext('2d')!;
+    mg.putImageData(this.out, 0, 0);
+    // never cut the face out: fill the face outline (a little enlarged for hair/ears) into the mask
+    if (this.rawFace && performance.now() - this.rawFaceT < 600) {
+      const f = this.rawFace; let cx = 0, cy = 0; for (const i of FACE_OVAL) { cx += f[i].x; cy += f[i].y; } cx /= FACE_OVAL.length; cy /= FACE_OVAL.length;
+      mg.fillStyle = '#fff'; mg.beginPath();
+      FACE_OVAL.forEach((i, k) => { const x = (cx + (f[i].x - cx) * 1.18) * 256, y = (cy + (f[i].y - cy) * 1.22 - 0.012) * 144; k ? mg.lineTo(x, y) : mg.moveTo(x, y); });
+      mg.closePath(); mg.fill();
+    }
     this.maskVersion++;
   }
 
@@ -177,5 +188,7 @@ export class Tracker {
     if (face !== undefined) { this.face = face; if (face) this.lastFaceT = performance.now(); }
   }
 }
+
+const FACE_OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
 
 export const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
