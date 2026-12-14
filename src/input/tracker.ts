@@ -46,10 +46,7 @@ export class Tracker {
   face: Face | null = null;
   maskCanvas = document.createElement('canvas');
   maskVersion = 0;
-  private rawCanvas = document.createElement('canvas');
-  private ema = new Float32Array(256 * 144);
   private rawFace: { x: number; y: number }[] | null = null; private rawFaceT = 0;
-  private out = new ImageData(256, 144);
   camOn = false;
   ready = { hands: false, face: false, seg: false };
   lastHandsT = 0; lastFaceT = 0;
@@ -64,7 +61,7 @@ export class Tracker {
   constructor() {
     this.video.playsInline = true; this.video.muted = true;
     this.maskCanvas.width = 256; this.maskCanvas.height = 144;
-    this.rawCanvas.width = 256; this.rawCanvas.height = 144;
+    
     for (let h = 0; h < 2; h++) for (let i = 0; i < 21; i++) this.filters[h].push(new PtFilter());
   }
 
@@ -109,18 +106,30 @@ export class Tracker {
     this.pump();
   }
 
+  // timing (ms, smoothed) so the app can adapt when a machine is slow
+  ms = { hands: 0, seg: 0, face: 0 }; fps = 0; private lastVidT = -1; private fpsN = 0; private fpsT0 = 0; private degraded = false;
   private async pump() {
-    if (this.video.readyState >= 2 && !this.busy) {
+    const v = this.video as any;
+    const next = () => { if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(() => this.pump()); else requestAnimationFrame(() => this.pump()); };
+    // only process each camera frame once (the screen often refreshes 2-4x faster than the camera)
+    if (this.video.readyState >= 2 && !this.busy && this.video.currentTime !== this.lastVidT) {
+      this.lastVidT = this.video.currentTime;
       this.busy = true; this.frame++;
+      const tm = (k: 'hands' | 'seg' | 'face', t0: number) => { this.ms[k] = this.ms[k] * 0.85 + (performance.now() - t0) * 0.15; };
       try {
-        if (this.mpHands) await this.mpHands.send({ image: this.video });
-        // hands every frame (gestures need it); body mask and face alternate so tracking stays fast
-        if (this.mpSeg && this.frame % 2 === 1) await this.mpSeg.send({ image: this.video });
-        else if (this.mpFace && this.frame % 4 === 0) await this.mpFace.send({ image: this.video });
+        let t0 = performance.now();
+        if (this.mpHands) { await this.mpHands.send({ image: this.video }); tm('hands', t0); }
+        // body mask every other frame (only when the background is removed), face every 3rd frame
+        t0 = performance.now();
+        if (this.mpSeg && this.bgRemove && this.frame % 2 === 1) { await this.mpSeg.send({ image: this.video }); tm('seg', t0); }
+        else if (this.mpFace && this.frame % 3 === 0) { await this.mpFace.send({ image: this.video }); tm('face', t0); }
       } catch (e) { console.warn(e); }
       this.busy = false;
+      this.fpsN++; const now = performance.now(); if (now - this.fpsT0 > 1000) { this.fps = this.fpsN * 1000 / (now - this.fpsT0); this.fpsN = 0; this.fpsT0 = now; }
+      // slow machine: switch the hand model to its light version once
+      if (!this.degraded && this.frame > 90 && this.ms.hands > 34 && this.mpHands) { this.degraded = true; this.mpHands.setOptions({ modelComplexity: 0 }); console.info('tracker: light hand model'); }
     }
-    requestAnimationFrame(() => this.pump());
+    next();
   }
 
   private onHands(r: any) {
@@ -155,19 +164,13 @@ export class Tracker {
 
   private onSeg(r: any) {
     this.ready.seg = true;
-    // Temporal smoothing kills edge flicker: each pixel eases toward the new mask,
-    // quickly where it changed a lot (you moved) and slowly where it's just noise.
-    const g = this.rawCanvas.getContext('2d', { willReadFrequently: true })!;
-    g.clearRect(0, 0, 256, 144);
-    g.drawImage(r.segmentationMask, 0, 0, 256, 144);
-    const src = g.getImageData(0, 0, 256, 144).data, e = this.ema, o = this.out.data;
-    for (let i = 0; i < e.length; i++) {
-      const v = src[i * 4 + 3] / 255, d = v - e[i];
-      e[i] += d * (Math.abs(d) > 0.45 ? 0.8 : 0.32);
-      o[i * 4] = o[i * 4 + 1] = o[i * 4 + 2] = 255; o[i * 4 + 3] = e[i] * 255;
-    }
+    // Temporal smoothing kills edge flicker, done with canvas blending so nothing is read back
+    // from the GPU (a readback stalls the whole frame): mask = mask*(1-a) + new*a.
     const mg = this.maskCanvas.getContext('2d')!;
-    mg.putImageData(this.out, 0, 0);
+    const a = 0.55;
+    mg.globalCompositeOperation = 'destination-out'; mg.globalAlpha = a; mg.fillStyle = '#000'; mg.fillRect(0, 0, 256, 144);
+    mg.globalCompositeOperation = 'lighter'; mg.globalAlpha = a; mg.drawImage(r.segmentationMask, 0, 0, 256, 144);
+    mg.globalCompositeOperation = 'source-over'; mg.globalAlpha = 1;
     // never cut the face out: fill the face outline (a little enlarged for hair/ears) into the mask
     if (this.rawFace && performance.now() - this.rawFaceT < 600) {
       const f = this.rawFace; let cx = 0, cy = 0; for (const i of FACE_OVAL) { cx += f[i].x; cy += f[i].y; } cx /= FACE_OVAL.length; cy /= FACE_OVAL.length;
@@ -176,6 +179,16 @@ export class Tracker {
       mg.closePath(); mg.fill();
     }
     this.maskVersion++;
+  }
+
+  // Hands for drawing: eased every screen frame so effects glide instead of stepping at camera rate.
+  view: Hand[] = [];
+  smooth(dt: number) {
+    const hs = this.freshHands();
+    if (hs.length !== this.view.length) { this.view = hs.map(h => ({ label: h.label, pts: h.pts.map(p => ({ ...p })) })); return this.view; }
+    const k = 1 - Math.exp(-dt * 28);
+    hs.forEach((h, i) => { const v = this.view[i]; h.pts.forEach((p, j) => { const q = v.pts[j]; q.x += (p.x - q.x) * k; q.y += (p.y - q.y) * k; q.z += (p.z - q.z) * k; }); });
+    return this.view;
   }
 
   freshHands() { return performance.now() - this.lastHandsT < 350 ? this.hands : []; }
