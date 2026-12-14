@@ -18,25 +18,74 @@ float fbm(vec2 p){ float v=0.0, a=0.5; for(int i=0;i<5;i++){ v+=a*n2(p); p*=2.03
 const videoFrag = /* glsl */ `
 uniform sampler2D uVideo; uniform sampler2D uMask; uniform float uHasVideo; uniform float uHasMask;
 uniform vec4 uCover; // scaleX, scaleY, offX, offY in uv space
-uniform float uTime, uAura, uNight, uPink, uWarm, uBgOff; uniform vec3 uAuraCol; uniform vec2 uRes;
+uniform float uTime, uAura, uNight, uPink, uWarm, uBgOff, uRim; uniform vec3 uAuraCol, uRimCol; uniform vec2 uRes;
 varying vec2 vUv;
 ${NOISE}
 vec2 vuv(vec2 uv){ vec2 s = vec2(1.0 - uv.x, 1.0 - uv.y); vec2 v = (s - uCover.zw) / uCover.xy; return vec2(v.x, 1.0 - v.y); }
 float mask(vec2 uv){ vec2 v = vuv(uv); if (v.x<0.0||v.y<0.0||v.x>1.0||v.y>1.0) return 0.0; return texture2D(uMask, v).a; }
-// soft, slightly feathered person mask for background removal
+// soft, feathered person mask (9-tap gaussian on the temporally smoothed mask)
 float personMask(vec2 uv){
-  vec2 px = vec2(1.5) / uRes;
-  float m = mask(uv) * 0.4 + (mask(uv + vec2(px.x, 0.0)) + mask(uv - vec2(px.x, 0.0)) + mask(uv + vec2(0.0, px.y)) + mask(uv - vec2(0.0, px.y))) * 0.15;
-  return smoothstep(0.32, 0.72, m);
+  vec2 px = vec2(2.0) / uRes; float m = mask(uv) * 0.25;
+  m += (mask(uv + vec2(px.x, 0.0)) + mask(uv - vec2(px.x, 0.0)) + mask(uv + vec2(0.0, px.y)) + mask(uv - vec2(0.0, px.y))) * 0.125;
+  m += (mask(uv + px) + mask(uv - px) + mask(uv + vec2(px.x, -px.y)) + mask(uv + vec2(-px.x, px.y))) * 0.0625;
+  return smoothstep(0.26, 0.64, m);
 }
-// replacement background: a night sky with stars and a faint glow at the horizon
+// how far inside the body a pixel is (for rim light)
+float innerEdge(vec2 uv, float pm){
+  float w = 0.0; vec2 asp = vec2(uRes.y / uRes.x, 1.0) * 0.016;
+  for (int i = 0; i < 8; i++) { float a = float(i) * 0.785; w += mask(uv + vec2(cos(a), sin(a)) * asp); }
+  return pm * clamp(1.0 - (w / 8.0) * 1.12, 0.0, 1.0);
+}
+// replacement background: cinematic night sky with aurora, milky way, shooting stars and misty mountains
 vec3 sky(vec2 uv){
-  vec3 c = mix(vec3(0.010, 0.012, 0.035), vec3(0.002, 0.003, 0.012), smoothstep(0.0, 1.0, uv.y));
-  c += vec3(0.05, 0.02, 0.07) * smoothstep(0.55, 0.0, uv.y) * (0.6 + 0.4 * fbm(vec2(uv.x * 3.0, uTime * 0.03)));
-  c += vec3(0.02, 0.025, 0.06) * fbm(uv * vec2(4.0, 2.0) + vec2(uTime * 0.01, 0.0)) * smoothstep(0.2, 1.0, uv.y);
-  vec2 g = uv * uRes / 3.0; vec2 cell = floor(g);
-  float r = h(cell);
-  if (r > 0.985) { float d = length(fract(g) - 0.5); float tw = 0.55 + 0.45 * sin(uTime * (1.5 + r * 6.0) + r * 40.0); c += vec3(0.9, 0.92, 1.0) * smoothstep(0.35, 0.0, d) * tw * (r - 0.985) * 40.0 * smoothstep(0.15, 0.6, uv.y); }
+  float t = uTime, asp = uRes.x / uRes.y; vec2 p = vec2(uv.x * asp, uv.y);
+  vec3 c = mix(vec3(0.10, 0.035, 0.11), vec3(0.018, 0.02, 0.07), smoothstep(0.1, 0.45, uv.y));
+  c = mix(c, vec3(0.003, 0.004, 0.016), smoothstep(0.45, 1.0, uv.y));
+  // milky way
+  float band = exp(-pow((uv.y - 0.66 - 0.22 * (uv.x - 0.5)) * 4.5, 2.0));
+  float neb = fbm(p * 2.6 + vec2(t * 0.004, 0.0)), neb2 = fbm(p * 6.5 - vec2(t * 0.006, t * 0.002));
+  c += band * (vec3(0.11, 0.07, 0.17) * neb + vec3(0.04, 0.08, 0.15) * neb2 * neb * 1.4);
+  c -= band * 0.05 * smoothstep(0.55, 0.75, fbm(p * 9.0 + 3.0));   // dust lanes
+  // aurora curtains
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    float y0 = 0.56 + fi * 0.075 + 0.05 * sin(p.x * 1.6 + t * 0.12 + fi * 2.1) + 0.05 * fbm(vec2(p.x * 1.8 + t * 0.04, fi * 3.0));
+    float d = uv.y - y0;
+    float curtain = smoothstep(-0.012, 0.004, d) * exp(-max(d, 0.0) * (11.0 + fi * 3.0));
+    float rays = 0.35 + 0.65 * fbm(vec2(p.x * 22.0 + t * 0.25 + fi * 7.0, uv.y * 1.5 - t * 0.05));
+    vec3 ac = mix(vec3(0.15, 1.0, 0.65), vec3(0.85, 0.3, 1.0), fi * 0.5);
+    c += ac * curtain * rays * (0.13 + 0.06 * sin(t * 0.35 + fi * 1.7)) * smoothstep(0.25, 0.5, uv.y);
+  }
+  // stars, two layers, twinkling
+  for (int L = 0; L < 2; L++) {
+    float sc = L == 0 ? 2.5 : 1.4; vec2 g = uv * uRes / (sc * 2.2); vec2 cell = floor(g);
+    float r = h(cell + float(L) * 17.0);
+    float th = L == 0 ? 0.975 : 0.992;
+    if (r > th) { vec2 o = vec2(h(cell + 3.1), h(cell + 7.7)) - 0.5; float d = length(fract(g) - 0.5 - o * 0.6);
+      float tw = 0.6 + 0.4 * sin(t * (1.0 + r * 5.0) + r * 60.0);
+      vec3 sc3 = mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.85, 0.7), h(cell + 1.3));
+      c += sc3 * smoothstep(0.32, 0.0, d) * tw * (r - th) / (1.0 - th) * (L == 0 ? 1.0 : 1.8) * smoothstep(0.22, 0.55, uv.y); }
+  }
+  // shooting star every ~6s
+  float ph = fract(t / 6.0), cyc = floor(t / 6.0);
+  if (ph < 0.14) {
+    vec2 a0 = vec2((0.25 + 0.65 * h(vec2(cyc, 1.0))) * asp, 0.78 + 0.16 * h(vec2(cyc, 2.0)));
+    vec2 dir = normalize(vec2(-1.0, -0.42)); vec2 head = a0 + dir * (ph / 0.14) * 0.55, tail = head - dir * 0.2;
+    vec2 pa = p - tail, ba = head - tail; float hh = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+    c += vec3(0.85, 0.92, 1.0) * exp(-length(pa - ba * hh) * 700.0) * hh * hh * (1.0 - ph / 0.14) * 2.0;
+  }
+  // misty mountains with warm village lights
+  float r1 = 0.2 + 0.075 * fbm(vec2(p.x * 1.3, 3.0)) + 0.02 * n2(vec2(p.x * 9.0, 1.0));
+  float r2 = 0.12 + 0.05 * fbm(vec2(p.x * 2.6 + 10.0, 7.0));
+  c += vec3(0.32, 0.1, 0.26) * exp(-max(uv.y - r1, 0.0) * 16.0) * 0.22;           // horizon glow
+  if (uv.y < r1) {
+    c = mix(c, vec3(0.016, 0.014, 0.04), 0.9) + vec3(0.06, 0.03, 0.08) * smoothstep(r1 - 0.06, r1, uv.y) * 0.5;
+    vec2 lg = vec2(p.x * 60.0, uv.y * 110.0); vec2 lc = floor(lg);
+    if (h(lc) > 0.985 && uv.y < r1 - 0.01 && uv.y > r2) c += vec3(1.0, 0.7, 0.35) * smoothstep(0.35, 0.0, length(fract(lg) - 0.5)) * (0.6 + 0.4 * sin(t * 2.0 + h(lc) * 30.0)) * 0.8;
+  }
+  float mist = fbm(vec2(p.x * 2.0 - t * 0.02, uv.y * 6.0));
+  c += vec3(0.07, 0.05, 0.1) * mist * smoothstep(r1 + 0.04, r2, uv.y) * 0.6;
+  if (uv.y < r2) c = mix(c, vec3(0.006, 0.005, 0.014), 0.94);
   return c;
 }
 void main(){
@@ -44,11 +93,15 @@ void main(){
   vec3 col;
   float m = 0.0;
   if (uHasVideo > 0.5) {
-    col = texture2D(uVideo, vuv(uv)).rgb;
+    vec2 vt = vuv(uv), tp = vec2(1.0) / uRes * 0.9;
+    col = texture2D(uVideo, vt).rgb;
+    vec3 bl = (texture2D(uVideo, vt + vec2(tp.x, 0.0)).rgb + texture2D(uVideo, vt - vec2(tp.x, 0.0)).rgb + texture2D(uVideo, vt + vec2(0.0, tp.y)).rgb + texture2D(uVideo, vt - vec2(0.0, tp.y)).rgb) * 0.25;
+    col = max(col + (col - bl) * 0.45, 0.0); // unsharp mask for a crisper image
     // gentle grade: lift contrast, cool shadows, warm highlights
     col = mix(col, smoothstep(0.02, 1.0, col), 0.35);
     float l = dot(col, vec3(0.299, 0.587, 0.114));
     col += vec3(-0.012, 0.0, 0.025) * (1.0 - l) + vec3(0.03, 0.012, -0.01) * l;
+    col = min(col, vec3(0.92)); // camera pixels never act as light sources (only effects bloom)
   } else {
     float v = 1.0 - length((uv - vec2(0.5, 0.42)) * vec2(1.0, 1.25));
     col = mix(vec3(0.01, 0.015, 0.04), vec3(0.08, 0.11, 0.26), clamp(v, 0.0, 1.0));
@@ -73,7 +126,17 @@ void main(){
     // night: darken the room behind the person, keep the person readable
     col *= mix(1.0, mix(0.32, 0.8, m), uNight);
     // background removal: keep only the person, replace the room with the sky
-    if (uBgOff > 0.0 && uHasVideo > 0.5) { float pm = personMask(uv); col = mix(col, sky(uv) + uAuraCol * aura * 1.6, uBgOff * (1.0 - pm)); }
+    if (uHasVideo > 0.5) {
+      float pm = personMask(uv);
+      // rim light: colored light wrapping the edges of the body, matched to what's happening
+      float rim = innerEdge(uv, pm);
+      col += uRimCol * rim * uRim * 0.75;
+      if (uBgOff > 0.0) {
+        // match the person to the night scene a little, then composite over the sky
+        col = mix(col, col * vec3(0.9, 0.92, 1.04), uBgOff * 0.5);
+        col = mix(col, sky(uv) + uAuraCol * aura * 1.6, uBgOff * (1.0 - pm));
+      }
+    }
   } else {
     col *= mix(1.0, 0.45, uNight);
   }
@@ -90,10 +153,10 @@ void main(){
 
 // ---------- post passes ----------
 const ShockShader = {
-  uniforms: { tDiffuse: { value: null }, uWaves: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, uTime: { value: 0 }, uAspect: { value: 1 } },
+  uniforms: { tDiffuse: { value: null }, uWaves: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, uTime: { value: 0 }, uAspect: { value: 1 }, uHaze: { value: new THREE.Vector4(0, 0, 0, 0) } },
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
   fragmentShader: /* glsl */ `
-  uniform sampler2D tDiffuse; uniform vec4 uWaves[4]; uniform float uTime, uAspect; varying vec2 vUv;
+  uniform sampler2D tDiffuse; uniform vec4 uWaves[4]; uniform vec4 uHaze; uniform float uTime, uAspect; varying vec2 vUv;
   void main(){
     vec2 uv = vUv; vec2 off = vec2(0.0); float glow = 0.0;
     for (int i = 0; i < 4; i++) {
@@ -103,9 +166,38 @@ const ShockShader = {
       off += normalize(d + 1e-5) * ring * w.w * 0.045 / vec2(uAspect, 1.0);
       glow += ring * w.w;
     }
+    // heat haze around the energy ball
+    if (uHaze.w > 0.001) {
+      float hr = length((uv - uHaze.xy) * vec2(uAspect, 1.0));
+      float hz = smoothstep(uHaze.z, uHaze.z * 0.25, hr) * uHaze.w;
+      off += vec2(sin(uv.y * 120.0 + uTime * 14.0), cos(uv.x * 110.0 - uTime * 11.0)) * 0.0035 * hz;
+    }
     vec4 c = texture2D(tDiffuse, uv - off);
     c.rgb += vec3(0.55, 0.8, 1.0) * glow * 0.25;
     gl_FragColor = c;
+  }`,
+};
+const LightShader = {
+  uniforms: { tDiffuse: { value: null }, uLight: { value: new THREE.Vector2(0.5, 0.5) }, uRays: { value: 0 }, uStreak: { value: 0 }, uAspect: { value: 1 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  fragmentShader: /* glsl */ `
+  uniform sampler2D tDiffuse; uniform vec2 uLight; uniform float uRays, uStreak, uAspect; varying vec2 vUv;
+  void main(){
+    vec4 base = texture2D(tDiffuse, vUv); vec3 add = vec3(0.0);
+    if (uRays > 0.001) {
+      // volumetric light shafts: march toward the light, collecting only the bright parts
+      vec2 d = (vUv - uLight) * (0.95 / 36.0); vec2 p = vUv; float decay = 1.0; vec3 acc = vec3(0.0);
+      for (int i = 0; i < 36; i++) { p -= d; acc += max(texture2D(tDiffuse, p).rgb - 1.35, 0.0) * decay; decay *= 0.955; }
+      add += acc * (uRays / 36.0) * 2.4;
+    }
+    if (uStreak > 0.001) {
+      // anamorphic lens streak: a wide horizontal smear of the hottest highlights
+      vec3 acc = vec3(0.0);
+      for (int i = -14; i <= 14; i++) { float o = float(i) / 14.0; acc += max(texture2D(tDiffuse, vUv + vec2(o * 0.22, 0.0)).rgb - 1.6, 0.0) * exp(-abs(o) * 2.6); }
+      float l = dot(acc, vec3(0.33));
+      add += vec3(0.3, 0.62, 1.0) * l * (uStreak / 14.0) * 1.6;
+    }
+    gl_FragColor = vec4(base.rgb + add, base.a);
   }`,
 };
 const FinalShader = {
@@ -117,8 +209,13 @@ const FinalShader = {
   void main(){
     vec2 d = vUv - 0.5; float k = uCA * 0.012;
     vec3 c = vec3(texture2D(tDiffuse, vUv - d * k).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + d * k).b);
+    // soft highlight roll-off instead of hard clipping (keeps detail in bright light)
+    vec3 kn = vec3(0.72); c = mix(c, kn + (1.0 - kn) * (1.0 - exp(-(c - kn) / (1.0 - kn))), step(kn, c));
+    // filmic split-tone: cool shadows, warm highlights
+    float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    c += vec3(-0.008, 0.002, 0.018) * (1.0 - smoothstep(0.0, 0.35, lum)) + vec3(0.015, 0.006, -0.01) * smoothstep(0.45, 1.0, lum);
     c *= 1.0 - 0.38 * smoothstep(0.35, 0.85, length(d * vec2(1.0, 0.8)));
-    c += (h(vUv * 1000.0 + uTime) - 0.5) * 0.022;
+    c += (h(vUv * 1000.0 + uTime) - 0.5) * 0.014;
     c = mix(c, uFlashCol, clamp(uFlash, 0.0, 1.0));
     gl_FragColor = vec4(c, 1.0);
   }`,
@@ -134,11 +231,11 @@ void main(){
   float plasma = fbm(p * 3.5 + vec2(uTime * 1.3, -uTime * 1.1) + swirl);
   float core = smoothstep(0.34, 0.0, r);
   float body = smoothstep(0.62, 0.18, r) * (0.55 + 0.9 * plasma);
-  float halo = exp(-r * 3.4) * 0.9;
+  float halo = exp(-r * 5.2) * 0.5;
   float rays = pow(max(0.0, fbm(vec2(a * 6.0, uTime * 4.0))), 3.0) * smoothstep(1.0, 0.3, r) * 1.6;
   vec3 blue = vec3(0.15, 0.45, 1.0), cyan = vec3(0.45, 0.95, 1.0), gold = vec3(1.0, 0.82, 0.35);
   vec3 tint = mix(cyan, gold, smoothstep(0.7, 1.0, uCharge));
-  vec3 col = blue * halo * 1.2 + tint * body * 2.2 + vec3(1.0) * core * 3.5 + tint * rays;
+  vec3 col = blue * halo * 1.1 + tint * body * 2.0 + vec3(1.0) * core * 3.2 + tint * rays * 0.8;
   float alpha = clamp(halo + body + core, 0.0, 1.0);
   gl_FragColor = vec4(col * uVis, 1.0) * alpha;
 }`;
@@ -160,7 +257,9 @@ export class Stage {
   composer: EffectComposer;
   glow: Particles; sprites: Particles; atlas: THREE.Texture;
   vMat: THREE.ShaderMaterial; videoTex: THREE.VideoTexture | null = null; maskTex: THREE.CanvasTexture;
-  shock: ShaderPass; final: ShaderPass; bloom: UnrealBloomPass;
+  shock: ShaderPass; light: ShaderPass; final: ShaderPass; bloom: UnrealBloomPass;
+  rim = 0; rimCol = new THREE.Color(0.4, 0.8, 1); haze = new THREE.Vector4(0, 0, 0, 0);
+  lightPos = new THREE.Vector2(0.5, 0.5); rays = 0; streak = 0; quality = 1; recScale = 0;
   ball: THREE.Mesh; ballMat: THREE.ShaderMaterial;
   beam: THREE.Mesh; beamMat: THREE.ShaderMaterial;
   bolts: THREE.LineSegments; boltPos: Float32Array;
@@ -184,7 +283,7 @@ export class Stage {
       fragmentShader: videoFrag, depthTest: false, depthWrite: false,
       uniforms: {
         uVideo: { value: null }, uMask: { value: this.maskTex }, uHasVideo: { value: 0 }, uHasMask: { value: 0 }, uCover: { value: new THREE.Vector4(1, 1, 0, 0) },
-        uTime: { value: 0 }, uAura: { value: 0 }, uAuraCol: { value: new THREE.Color(0.35, 0.85, 1.0) }, uNight: { value: 0 }, uPink: { value: 0 }, uWarm: { value: 0 }, uBgOff: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) },
+        uTime: { value: 0 }, uAura: { value: 0 }, uAuraCol: { value: new THREE.Color(0.35, 0.85, 1.0) }, uNight: { value: 0 }, uPink: { value: 0 }, uWarm: { value: 0 }, uBgOff: { value: 0 }, uRim: { value: 0 }, uRimCol: { value: new THREE.Color(0.4, 0.8, 1) }, uRes: { value: new THREE.Vector2(1, 1) },
       },
     });
     const vq = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.vMat); vq.frustumCulled = false; vq.renderOrder = -10; this.scene.add(vq);
@@ -204,26 +303,31 @@ export class Stage {
     this.face = new FaceSprites(this.atlas); this.face.points.renderOrder = 10; this.scene.add(this.face.points);
     this.moon = new Moon(); this.moon.mesh.renderOrder = 4; this.scene.add(this.moon.mesh);
 
-    this.composer = new EffectComposer(this.renderer);
+    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+    this.composer = new EffectComposer(this.renderer, rt);
     this.composer.addPass(new RenderPass(this.scene, this.cam));
     this.shock = new ShaderPass(ShockShader); this.composer.addPass(this.shock);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.35, 0.9); this.composer.addPass(this.bloom);
+    this.light = new ShaderPass(LightShader); this.composer.addPass(this.light);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.35, 1.0); this.composer.addPass(this.bloom);
     this.final = new ShaderPass(FinalShader); this.composer.addPass(this.final);
     this.composer.addPass(new OutputPass());
     addEventListener('resize', () => this.resize()); this.resize();
   }
 
   resize() {
-    this.W = innerWidth; this.H = innerHeight; this.dpr = Math.min(devicePixelRatio || 1, 1.75);
+    this.W = innerWidth; this.H = innerHeight; this.dpr = this.recScale > 0 ? this.recScale : Math.min(devicePixelRatio || 1, 2) * this.quality;
     this.renderer.setPixelRatio(this.dpr); this.renderer.setSize(this.W, this.H, false);
     this.composer.setPixelRatio(this.dpr); this.composer.setSize(this.W, this.H);
-    this.bloom.resolution.set(this.W / 2, this.H / 2);
+    this.bloom.resolution.set(this.W * this.dpr / 2, this.H * this.dpr / 2);
     Object.assign(this.cam, { left: 0, right: this.W, top: 0, bottom: -this.H }); this.cam.updateProjectionMatrix();
     this.tracker.W = this.W; this.tracker.H = this.H;
     this.vMat.uniforms.uRes.value.set(this.W, this.H);
-    this.shock.uniforms.uAspect.value = this.W / this.H;
+    this.shock.uniforms.uAspect.value = this.W / this.H; this.light.uniforms.uAspect.value = this.W / this.H;
     this.moon.place(this.W, this.H);
   }
+
+  // render the canvas at a fixed width (e.g. 3840 for 4K) while recording
+  setRecordWidth(w: number) { this.recScale = w > 0 ? w / innerWidth : 0; this.resize(); }
 
   shockwave(x: number, y: number, strength = 1) {
     this.shock.uniforms.uWaves.value[this.waveI].set(x / this.W, 1 - y / this.H, this.time, strength);
@@ -241,7 +345,7 @@ export class Stage {
     const g = this.bolts.geometry; (g.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true; g.setDrawRange(0, n * 2);
   }
   setBeam(x: number, y: number, w: number, k: number) {
-    this.beam.visible = k > 0.01; this.beam.position.set(x, -y / 2, 0); this.beam.scale.set(w, y + 40, 1); this.beamMat.uniforms.uK.value = k;
+    this.beam.visible = k > 0.01; this.beam.position.set(x, -y / 2, 0); this.beam.scale.set(w, y + 40, 1); this.beamMat.uniforms.uK.value = k * 0.8;
   }
 
   bgOff = 0; bgOffT = 1;
@@ -258,7 +362,9 @@ export class Stage {
     this.glow.update(this.time, this.dpr); this.sprites.update(this.time, this.dpr);
     this.face.update(this.dpr);
     this.moon.update(dt);
-    this.shock.uniforms.uTime.value = this.time;
+    this.shock.uniforms.uTime.value = this.time; this.shock.uniforms.uHaze.value.copy(this.haze);
+    this.light.uniforms.uLight.value.copy(this.lightPos); this.light.uniforms.uRays.value = this.rays; this.light.uniforms.uStreak.value = this.streak;
+    u.uRim.value = this.rim; u.uRimCol.value.copy(this.rimCol);
     this.flash = Math.max(0, this.flash - dt * 1.8); this.ca = Math.max(0, this.ca - dt * 1.5);
     this.final.uniforms.uFlash.value = this.flash; this.final.uniforms.uCA.value = this.ca; this.final.uniforms.uTime.value = this.time;
     if (this.shake > 0) { this.cam.position.set((Math.random() - .5) * this.shake, (Math.random() - .5) * this.shake, 0); this.shake = Math.max(0, this.shake - dt * 40); } else this.cam.position.set(0, 0, 0);
