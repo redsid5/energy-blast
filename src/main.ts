@@ -123,9 +123,9 @@ function onEvent(e: GEvent) {
 function blast() {
   const W = stage.W, H = stage.H, x = ch.x, y = ch.y;
   ch.k = 0; ch.full = 0; ch.beam = 1; ch.hinted = false; ch.twists = 0; ch.bx = x; ch.by = y; audio.humStop(); audio.beam(); audio.boom(true);
-  stage.flash = 0.42; stage.ca = 1.4; stage.shake = 28; stage.shockwave(x, y, 1.6); setTimeout(() => stage.shockwave(x, y, 1.0), 180);
+  stage.flash = 0.3; stage.ca = 1.0; stage.shake = 22; stage.shockwave(x, y, 1.6); setTimeout(() => stage.shockwave(x, y, 1.0), 180);
   toast('HAAAA!', '#9ff3ff'); ui.hit('charge');
-  sparks(x, y, 420, ['#ffffff', '#9ff3ff', '#5fe1ff', '#3d7bff'], Math.max(W, H) * 0.6, 1.5, 60, 2.6, 0);
+  sparks(x, y, 360, ['#ffffff', '#9ff3ff', '#5fe1ff', '#3d7bff'], Math.max(W, H) * 0.6, 1.5, 60, 1.8, 0);
   sprites(x, y, 110, [...A.FLOWER, ...A.PETAL, ...A.ROSE], Math.max(W, H) * 0.55, { life: 5, g: 240, size: [22, 52], up: 160 });
   // flower spiral: golden-angle (phyllotaxis) bloom expanding from the blast
   for (let i = 0; i < 120; i++) {
@@ -190,7 +190,7 @@ function updateCharge(dt: number, now: number) {
   stage.setBolts(bolts);
   // beam after release
   if (ch.beam > 0) { ch.beam = Math.max(0, ch.beam - dt * 0.9); stage.setBeam(ch.bx, ch.by, Math.min(stage.W, stage.H) * 0.3 * ch.beam, Math.pow(ch.beam, 0.6)); } else stage.setBeam(0, 0, 0, 0);
-  fx.aura = ch.beam * 0.35; // no body aura while charging; a brief one only when it fires
+  fx.aura = ch.beam * 0.2; // no body aura while charging; a brief one only when it fires
   fx.auraCol.setRGB(...(ch.k > 0.7 ? [1.0, 0.82, 0.35] : [0.35, 0.85, 1.0]) as [number, number, number]);
 }
 
@@ -360,7 +360,7 @@ function updateLook(dt: number) {
   if (charging) stage.haze.set(ch.x / W, 1 - ch.y / H, (ch.r * 1.4) / H, ch.k * 0.6); else stage.haze.w *= 0.9;
   // light source for shafts + streak
   let rays = 0, streak = 0;
-  if (ch.beam > 0) { stage.lightPos.set(ch.bx / W, 1 - ch.by / H); rays = ch.beam * 0.7; streak = ch.beam * 0.6; }
+  if (ch.beam > 0) { stage.lightPos.set(ch.bx / W, 1 - ch.by / H); rays = ch.beam * 0.4; streak = ch.beam * 0.3; }
   else if (charging) { stage.lightPos.set(ch.x / W, 1 - ch.y / H); rays = ch.k * 0.15; streak = ch.k * 0.35; }
   stage.rays += (rays - stage.rays) * lerpK; stage.streak += (streak - stage.streak) * lerpK;
   // floating bokeh fireflies once the sky is out (depth + romance)
@@ -444,7 +444,7 @@ function adapt(dt: number) {
   aT += dt; aN++; if (aT < 1) return;
   const f = aN / aT; aT = 0; aN = 0;
   if (f < 44) { slowS++; fastS = 0; } else if (f > 57) { fastS++; slowS = 0; } else { slowS = 0; fastS = 0; }
-  if (slowS >= 2 && stage.quality > 0.55) { stage.quality = Math.max(0.55, stage.quality - 0.15); stage.resize(); slowS = 0; }
+  if (slowS >= 2 && stage.quality > 0.5) { stage.quality = Math.max(0.5, stage.quality - 0.15); stage.resize(); slowS = 0; }
   else if (fastS >= 6 && stage.quality < 1) { stage.quality = Math.min(1, stage.quality + 0.1); stage.resize(); fastS = 0; }
 }
 function frame(now: number) {
