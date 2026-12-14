@@ -18,11 +18,27 @@ float fbm(vec2 p){ float v=0.0, a=0.5; for(int i=0;i<5;i++){ v+=a*n2(p); p*=2.03
 const videoFrag = /* glsl */ `
 uniform sampler2D uVideo; uniform sampler2D uMask; uniform float uHasVideo; uniform float uHasMask;
 uniform vec4 uCover; // scaleX, scaleY, offX, offY in uv space
-uniform float uTime, uAura, uNight, uPink, uWarm; uniform vec3 uAuraCol; uniform vec2 uRes;
+uniform float uTime, uAura, uNight, uPink, uWarm, uBgOff; uniform vec3 uAuraCol; uniform vec2 uRes;
 varying vec2 vUv;
 ${NOISE}
 vec2 vuv(vec2 uv){ vec2 s = vec2(1.0 - uv.x, 1.0 - uv.y); vec2 v = (s - uCover.zw) / uCover.xy; return vec2(v.x, 1.0 - v.y); }
 float mask(vec2 uv){ vec2 v = vuv(uv); if (v.x<0.0||v.y<0.0||v.x>1.0||v.y>1.0) return 0.0; return texture2D(uMask, v).a; }
+// soft, slightly feathered person mask for background removal
+float personMask(vec2 uv){
+  vec2 px = vec2(1.5) / uRes;
+  float m = mask(uv) * 0.4 + (mask(uv + vec2(px.x, 0.0)) + mask(uv - vec2(px.x, 0.0)) + mask(uv + vec2(0.0, px.y)) + mask(uv - vec2(0.0, px.y))) * 0.15;
+  return smoothstep(0.32, 0.72, m);
+}
+// replacement background: a night sky with stars and a faint glow at the horizon
+vec3 sky(vec2 uv){
+  vec3 c = mix(vec3(0.010, 0.012, 0.035), vec3(0.002, 0.003, 0.012), smoothstep(0.0, 1.0, uv.y));
+  c += vec3(0.05, 0.02, 0.07) * smoothstep(0.55, 0.0, uv.y) * (0.6 + 0.4 * fbm(vec2(uv.x * 3.0, uTime * 0.03)));
+  c += vec3(0.02, 0.025, 0.06) * fbm(uv * vec2(4.0, 2.0) + vec2(uTime * 0.01, 0.0)) * smoothstep(0.2, 1.0, uv.y);
+  vec2 g = uv * uRes / 3.0; vec2 cell = floor(g);
+  float r = h(cell);
+  if (r > 0.985) { float d = length(fract(g) - 0.5); float tw = 0.55 + 0.45 * sin(uTime * (1.5 + r * 6.0) + r * 40.0); c += vec3(0.9, 0.92, 1.0) * smoothstep(0.35, 0.0, d) * tw * (r - 0.985) * 40.0 * smoothstep(0.15, 0.6, uv.y); }
+  return c;
+}
 void main(){
   vec2 uv = vUv;
   vec3 col;
@@ -56,6 +72,8 @@ void main(){
     col += uAuraCol * aura * 2.2 + vec3(1.0) * aura * aura * 0.6;
     // night: darken the room behind the person, keep the person readable
     col *= mix(1.0, mix(0.32, 0.8, m), uNight);
+    // background removal: keep only the person, replace the room with the sky
+    if (uBgOff > 0.0 && uHasVideo > 0.5) { float pm = personMask(uv); col = mix(col, sky(uv) + uAuraCol * aura * 1.6, uBgOff * (1.0 - pm)); }
   } else {
     col *= mix(1.0, 0.45, uNight);
   }
@@ -166,7 +184,7 @@ export class Stage {
       fragmentShader: videoFrag, depthTest: false, depthWrite: false,
       uniforms: {
         uVideo: { value: null }, uMask: { value: this.maskTex }, uHasVideo: { value: 0 }, uHasMask: { value: 0 }, uCover: { value: new THREE.Vector4(1, 1, 0, 0) },
-        uTime: { value: 0 }, uAura: { value: 0 }, uAuraCol: { value: new THREE.Color(0.35, 0.85, 1.0) }, uNight: { value: 0 }, uPink: { value: 0 }, uWarm: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) },
+        uTime: { value: 0 }, uAura: { value: 0 }, uAuraCol: { value: new THREE.Color(0.35, 0.85, 1.0) }, uNight: { value: 0 }, uPink: { value: 0 }, uWarm: { value: 0 }, uBgOff: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) },
       },
     });
     const vq = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.vMat); vq.frustumCulled = false; vq.renderOrder = -10; this.scene.add(vq);
@@ -226,6 +244,7 @@ export class Stage {
     this.beam.visible = k > 0.01; this.beam.position.set(x, -y / 2, 0); this.beam.scale.set(w, y + 40, 1); this.beamMat.uniforms.uK.value = k;
   }
 
+  bgOff = 0; bgOffT = 1;
   render(dt: number, fx: { aura: number; auraCol: THREE.Color; night: number; pink: number; warm: number }) {
     this.time += dt;
     const tr = this.tracker, u = this.vMat.uniforms;
@@ -234,6 +253,7 @@ export class Stage {
     const c = tr.cover();
     u.uCover.value.set(c.w / this.W, c.h / this.H, c.x / this.W, c.y / this.H);
     u.uTime.value = this.time; u.uAura.value = fx.aura; u.uAuraCol.value.copy(fx.auraCol); u.uNight.value = fx.night; u.uPink.value = fx.pink; u.uWarm.value = fx.warm;
+    this.bgOff += ((tr.ready.seg && tr.camOn ? this.bgOffT : 0) - this.bgOff) * Math.min(1, dt * 4); u.uBgOff.value = this.bgOff;
     this.ballMat.uniforms.uTime.value = this.time; this.beamMat.uniforms.uTime.value = this.time;
     this.glow.update(this.time, this.dpr); this.sprites.update(this.time, this.dpr);
     this.face.update(this.dpr);
@@ -290,18 +310,18 @@ export class Moon {
     this.c.width = this.c.height = 256;
     for (let i = 0; i < 14; i++) this.craters.push([Math.random() * 180 + 38, Math.random() * 180 + 38, 6 + Math.random() * 18]);
     this.tex = new THREE.CanvasTexture(this.c); this.tex.colorSpace = THREE.SRGBColorSpace;
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthTest: false, toneMapped: false }));
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthTest: false, toneMapped: false, color: new THREE.Color(0.62, 0.6, 0.56) }));
   }
   place(W: number, H: number) { this.size = Math.max(110, Math.min(190, W * 0.11)); this.x = W - this.size * 0.85 - 30; this.y = this.size * 0.8 + 60; this.mesh.position.set(this.x, -this.y, 0); this.mesh.scale.set(this.size * 1.6, this.size * 1.6, 1); }
   update(dt: number) {
     this.t += dt; this.smile += (this.smileT - this.smile) * Math.min(1, dt * 6); this.vis += (this.visT - this.vis) * Math.min(1, dt * 2);
     this.wave = Math.max(0, this.wave - dt);
-    (this.mesh.material as THREE.MeshBasicMaterial).opacity = this.vis; this.mesh.visible = this.vis > 0.01;
+    (this.mesh.material as THREE.MeshBasicMaterial).opacity = this.vis * 0.85; this.mesh.visible = this.vis > 0.01;
     if (!this.mesh.visible) return;
     const g = this.g, s = 256, R = 78, cx = 128, cy = 128;
     g.clearRect(0, 0, s, s);
-    const halo = g.createRadialGradient(cx, cy, R * .8, cx, cy, R * 1.6); halo.addColorStop(0, 'rgba(255,248,220,.45)'); halo.addColorStop(1, 'rgba(255,248,220,0)'); g.fillStyle = halo; g.fillRect(0, 0, s, s);
-    const body = g.createRadialGradient(cx - 22, cy - 26, 8, cx, cy, R); body.addColorStop(0, '#fffdf0'); body.addColorStop(.7, '#f2e7c4'); body.addColorStop(1, '#d9c99a');
+    const halo = g.createRadialGradient(cx, cy, R * .8, cx, cy, R * 1.6); halo.addColorStop(0, 'rgba(255,236,200,.12)'); halo.addColorStop(1, 'rgba(255,236,200,0)'); g.fillStyle = halo; g.fillRect(0, 0, s, s);
+    const body = g.createRadialGradient(cx - 22, cy - 26, 8, cx, cy, R); body.addColorStop(0, '#d9cfae'); body.addColorStop(.7, '#b8aa82'); body.addColorStop(1, '#8f8262');
     g.fillStyle = body; g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fill();
     g.save(); g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.clip();
     for (const [x, y, r] of this.craters) { const cg = g.createRadialGradient(x - r * .3, y - r * .3, 1, x, y, r); cg.addColorStop(0, 'rgba(190,175,135,.55)'); cg.addColorStop(1, 'rgba(190,175,135,0)'); g.fillStyle = cg; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
