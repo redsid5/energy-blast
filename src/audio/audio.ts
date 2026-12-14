@@ -88,6 +88,7 @@ export class Audio {
   snap() { [1318, 1760, 2093].forEach((f, i) => this.tone(f, 0.9, 0.07, 'triangle', undefined, i * 0.05)); this.noise(0.15, 0.15, 5000, 3); }
   chime() { [880, 1108, 1318, 1760].forEach((f, i) => this.tone(f, 1.4, 0.08, 'triangle', undefined, i * 0.11)); }
   sparkle() { for (let i = 0; i < 5; i++) this.tone(1800 + Math.random() * 1800, 0.25, 0.03, 'sine', undefined, i * 0.06); }
+  whoosh(k = 0.5) { this.noise(0.45, 0.25 + k * 0.2, 600 + k * 1800, 0.8); this.tone(180 + k * 400, 0.4, 0.08, 'sawtooth', 600 + k * 900); }
   zap() { this.noise(0.07, 0.1, 3000 + Math.random() * 3000, 4); }
   beam() { this.noise(1.6, 0.6, 400, 0.4, 0, 'lowpass'); this.tone(220, 1.4, 0.25, 'sawtooth', 55); }
   humStart() {
