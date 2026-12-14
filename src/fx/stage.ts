@@ -279,7 +279,7 @@ void main(){
   if (vD.x < -0.5) { float d = dot(q,q); gl_FragColor = vec4(1.0, 0.35, 0.55, exp(-d*14.0) * 0.5 * vD.y); return; }
   if (r.x<0.0||r.y<0.0||r.x>1.0||r.y>1.0) discard;
   float col = mod(vD.x, 4.0), row = floor(vD.x / 4.0);
-  vec4 t = texture2D(uAtlas, vec2((col + r.x) / 4.0, 1.0 - (row + r.y) / 2.0));
+  vec4 t = texture2D(uAtlas, vec2((col + r.x) / 4.0, 1.0 - (row + r.y) / 4.0));
   gl_FragColor = vec4(t.rgb, t.a * vD.y);
 }`;
 export class FaceSprites {

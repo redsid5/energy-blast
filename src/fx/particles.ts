@@ -38,8 +38,9 @@ void main(){
   float tw = 1.0;
   if (kind > 2.5) tw = 0.45 + 0.55 * abs(sin(uTime * 22.0 + aX.x * 40.0));
   if (kind > 1.5 && kind < 2.5 && t > 1.2) tw = 0.75 + 0.25 * abs(sin(uTime * 4.0 + aX.x * 30.0));
-  vC = aC; vC.a *= fade * tw; vKind = kind; vRot = aX.x * t; vAtlas = aX.y; vFade = fade;
-  float size = aT.z * (kind > 0.5 && kind < 1.5 ? 1.0 : (0.55 + 0.45 * (1.0 - u)));
+  vC = aC; vC.a *= fade * tw; vKind = kind; vRot = aX.x * t + (kind > 0.5 && kind < 1.5 ? 0.35 * sin(uTime * 3.0 + aX.x * 11.0) : 0.0); vAtlas = aX.y; vFade = fade;
+  float pop = clamp(t / 0.28, 0.0, 1.0); pop = 1.0 + 2.70158 * pow(pop - 1.0, 3.0) + 1.70158 * pow(pop - 1.0, 2.0); // ease-out-back
+  float size = aT.z * (kind > 0.5 && kind < 1.5 ? pop * (0.92 + 0.08 * sin(uTime * 6.0 + aX.x * 9.0)) : (0.55 + 0.45 * (1.0 - u)));
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p.x, -p.y, 0.0, 1.0);
   gl_PointSize = size * uDPR;
 }`;
@@ -54,7 +55,7 @@ void main(){
     vec2 r = vec2(c*q.x - s*q.y, s*q.x + c*q.y) + 0.5;
     if (r.x < 0.0 || r.y < 0.0 || r.x > 1.0 || r.y > 1.0) discard;
     float col = mod(vAtlas, 4.0), row = floor(vAtlas / 4.0);
-    vec4 tex = texture2D(uAtlas, vec2((col + r.x) / 4.0, 1.0 - (row + r.y) / 2.0));
+    vec4 tex = texture2D(uAtlas, vec2((col + r.x) / 4.0, 1.0 - (row + r.y) / 4.0));
     if (tex.a < 0.02) discard;
     gl_FragColor = vec4(tex.rgb * vC.rgb, tex.a * vC.a);
   } else {
