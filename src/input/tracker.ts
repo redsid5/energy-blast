@@ -46,6 +46,9 @@ export class Tracker {
   face: Face | null = null;
   maskCanvas = document.createElement('canvas');
   maskVersion = 0;
+  private rawCanvas = document.createElement('canvas');
+  private ema = new Float32Array(256 * 144);
+  private out = new ImageData(256, 144);
   camOn = false;
   ready = { hands: false, face: false, seg: false };
   lastHandsT = 0; lastFaceT = 0;
@@ -60,6 +63,7 @@ export class Tracker {
   constructor() {
     this.video.playsInline = true; this.video.muted = true;
     this.maskCanvas.width = 256; this.maskCanvas.height = 144;
+    this.rawCanvas.width = 256; this.rawCanvas.height = 144;
     for (let h = 0; h < 2; h++) for (let i = 0; i < 21; i++) this.filters[h].push(new PtFilter());
   }
 
@@ -77,7 +81,7 @@ export class Tracker {
   }
 
   async start() {
-    const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } }, audio: false });
+    const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 60 } }, audio: false });
     this.video.srcObject = st; await this.video.play(); this.camOn = true;
     const lite = navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4;
     try {
@@ -98,7 +102,7 @@ export class Tracker {
       await loadScript(`${CDN}selfie_segmentation@${VER.selfie_segmentation}/selfie_segmentation.js`);
       const w = window as any;
       this.mpSeg = new w.SelfieSegmentation({ locateFile: (f: string) => `${CDN}selfie_segmentation@${VER.selfie_segmentation}/${f}` });
-      this.mpSeg.setOptions({ modelSelection: 1 });
+      this.mpSeg.setOptions({ modelSelection: lite ? 1 : 0 }); // general model = cleaner edges on desktops
       this.mpSeg.onResults((r: any) => this.onSeg(r));
     } catch (e) { console.warn(e); }
     this.pump();
@@ -148,9 +152,18 @@ export class Tracker {
 
   private onSeg(r: any) {
     this.ready.seg = true;
-    const g = this.maskCanvas.getContext('2d')!;
+    // Temporal smoothing kills edge flicker: each pixel eases toward the new mask,
+    // quickly where it changed a lot (you moved) and slowly where it's just noise.
+    const g = this.rawCanvas.getContext('2d', { willReadFrequently: true })!;
     g.clearRect(0, 0, 256, 144);
     g.drawImage(r.segmentationMask, 0, 0, 256, 144);
+    const src = g.getImageData(0, 0, 256, 144).data, e = this.ema, o = this.out.data;
+    for (let i = 0; i < e.length; i++) {
+      const v = src[i * 4 + 3] / 255, d = v - e[i];
+      e[i] += d * (Math.abs(d) > 0.45 ? 0.8 : 0.32);
+      o[i * 4] = o[i * 4 + 1] = o[i * 4 + 2] = 255; o[i * 4 + 3] = e[i] * 255;
+    }
+    this.maskCanvas.getContext('2d')!.putImageData(this.out, 0, 0);
     this.maskVersion++;
   }
 
