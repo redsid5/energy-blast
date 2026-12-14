@@ -66,13 +66,12 @@ export class Gestures {
     });
 
     // ---------- audio onset fusion ----------
-    if (onset) {
+    if (onset && hs.length > 0) { // sounds only count when a hand is in view
       const nearClap = hs.length >= 2 && sep < sz * 2.0;
       const snapHand = hs.findIndex((_, i) => now - this.pinchT[i] < 600);
       if (nearClap && this.ready('clap', now, 380)) { this.events.push({ type: 'clap', x: mid.x, y: mid.y, k: Math.min(1.5, onset.peak * 2.5), audio: true }); visualClap = false; }
       else if (snapHand >= 0 && this.ready('snap', now, 500)) { const h = hs[snapHand]; this.events.push({ type: 'snap', x: h[12].x, y: h[12].y, audio: true }); }
-      else if (hs.length < 2 && onset.centroid > 2600 && this.ready('snap', now, 500)) { const h = hs[0]; this.events.push({ type: 'snap', x: h ? h[12].x : W / 2, y: h ? h[12].y : H * 0.5, audio: true }); }
-      else if (onset.centroid <= 2600 && hs.length < 2 && this.ready('clap', now, 380)) this.events.push({ type: 'clap', x: W / 2, y: H * 0.55, k: 0.8, audio: true });
+      else if (hs.length === 1 && onset.centroid > 2600 && this.ready('snap', now, 500)) { const h = hs[0]; this.events.push({ type: 'snap', x: h[12].x, y: h[12].y, audio: true }); }
     }
     if (visualClap && (!this.micOn || hs.length >= 2) && this.ready('clap', now, 450)) { this.events.push({ type: 'clap', x: mid.x, y: mid.y, k: 1, audio: false }); this.sepHist = []; }
     if (!this.micOn) hs.forEach((h, i) => { if (now - this.pinchOpenT[i] < 30 && this.ready('snap', now, 600)) this.events.push({ type: 'snap', x: h[12].x, y: h[12].y, audio: false }); });
