@@ -54,6 +54,7 @@ export class Tracker {
   private mpHands: any; private mpFace: any; private mpSeg: any;
   private frame = 0; private busy = false;
   simUntil = 0;
+  bgRemove = true; // when on, the body mask runs every frame so edges stay tight
   W = 1; H = 1;
 
   constructor() {
@@ -108,8 +109,8 @@ export class Tracker {
       this.busy = true; this.frame++;
       try {
         if (this.mpHands) await this.mpHands.send({ image: this.video });
-        if (this.mpFace && this.frame % 2 === 0) await this.mpFace.send({ image: this.video });
-        if (this.mpSeg && this.frame % 3 === 1) await this.mpSeg.send({ image: this.video });
+        if (this.mpSeg && (this.bgRemove || this.frame % 3 === 1)) await this.mpSeg.send({ image: this.video });
+        if (this.mpFace && this.frame % (this.bgRemove ? 3 : 2) === 0) await this.mpFace.send({ image: this.video });
       } catch (e) { console.warn(e); }
       this.busy = false;
     }
