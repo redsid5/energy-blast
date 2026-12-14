@@ -34,7 +34,7 @@ const rec = new Recorder($('gl') as HTMLCanvasElement, audio);
 
 // ---------- effect state ----------
 const fx = { aura: 0, auraCol: new THREE.Color(0.35, 0.85, 1), night: 0, nightT: 0, pink: 0, pinkT: 0, warm: 0 };
-const ch = { k: 0, x: 0, y: 0, r: 0, vis: 0, ang: null as number | null, hist: [] as { x: number; y: number; t: number }[], full: 0, sepHist: [] as { t: number; s: number }[], beam: 0, bx: 0, by: 0 };
+const ch = { k: 0, x: 0, y: 0, r: 0, vis: 0, ang: null as number | null, hist: [] as { x: number; y: number; t: number }[], full: 0, sepHist: [] as { t: number; s: number }[], beam: 0, bx: 0, by: 0, hinted: false };
 let crown = 0, petalRain = 0, roseRain = 0, nightHold = 0, claps: number[] = [];
 let lastDraw: Pt | null = null, hue = 0, demo = false, started = false;
 const mouse = { x: 0, y: 0, down: false };
@@ -107,7 +107,7 @@ function onEvent(e: GEvent) {
 
 function blast() {
   const W = stage.W, H = stage.H, x = ch.x, y = ch.y;
-  ch.k = 0; ch.full = 0; ch.beam = 1; ch.bx = x; ch.by = y; audio.humStop(); audio.beam(); audio.boom(true);
+  ch.k = 0; ch.full = 0; ch.beam = 1; ch.hinted = false; ch.bx = x; ch.by = y; audio.humStop(); audio.beam(); audio.boom(true);
   stage.flash = 0.9; stage.ca = 1.4; stage.shake = 28; stage.shockwave(x, y, 1.6); setTimeout(() => stage.shockwave(x, y, 1.0), 180);
   toast('HAAAA!', '#9ff3ff'); ui.hit('charge');
   sparks(x, y, 700, ['#ffffff', '#9ff3ff', '#5fe1ff', '#3d7bff'], Math.max(W, H) * 0.7, 1.4, 60, 3, 0);
@@ -133,7 +133,8 @@ function updateCharge(dt: number, now: number) {
     const rad = Math.hypot(c.x - mx, c.y - my), a = Math.atan2(c.y - my, c.x - mx);
     let gain = 0; if (ch.ang !== null && rad > Math.min(stage.W, stage.H) * 0.018) { let d = a - ch.ang; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; gain = Math.min(Math.abs(d), 0.6); }
     ch.ang = a;
-    if (ch.k < 1) { ch.k = clamp(ch.k + (gain / (Math.PI * 2)) * 0.24 + dt * 0.015, 0, 1); if (ch.k > 0.02) audio.humStart(); }
+    if (ch.k < 1) { ch.k = clamp(ch.k + (gain / (Math.PI * 2)) * 0.32 + dt * 0.07, 0, 1); if (ch.k > 0.02) audio.humStart(); }
+    if (!ch.hinted && ch.k > 0.04 && ch.k < 0.5) { ch.hinted = true; toast('Move your hands in circles ↻', '#9ff3ff'); }
     ch.sepHist.push({ t: now, s: sep }); while (ch.sepHist.length && now - ch.sepHist[0].t > 320) ch.sepHist.shift();
     if (ch.k >= 1) {
       if (!ch.full) { ch.full = now; toast('FULL POWER — PUSH!', '#ffd36b'); audio.boom(); stage.shockwave(ch.x, ch.y, 0.5); }
@@ -243,6 +244,7 @@ addEventListener('keydown', e => {
   keys.add(e.code); const m = mouse.down || demo ? mouse : { x: stage.W / 2, y: stage.H / 2 };
   if (e.code === 'KeyH') document.body.classList.toggle('clean');
   else if (e.code === 'KeyD') showDbg = !showDbg;
+  else if (e.code === 'KeyB') toggleBg();
   else if (e.code === 'KeyF') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); }
   else if (e.code === 'KeyR') reset();
   else if (!started) return;
@@ -276,6 +278,8 @@ async function start(cam: boolean) {
 $('startBtn').onclick = () => start(true);
 $('demoBtn').onclick = () => start(false);
 $('dbgBtn').onclick = () => { showDbg = !showDbg; };
+$('bgBtn').onclick = () => toggleBg();
+function toggleBg() { stage.bgOffT = stage.bgOffT > 0.5 ? 0 : 1; tracker.bgRemove = stage.bgOffT > 0.5; $('bgBtn').textContent = stage.bgOffT > 0.5 ? 'Background: removed' : 'Background: room'; }
 $('hideBtn').onclick = () => document.body.classList.toggle('clean');
 $('recBtn').onclick = () => rec.toggle();
 
