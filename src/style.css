@@ -40,6 +40,8 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 @keyframes blink { 50% { opacity: .2; } }
 
 #toast { position: absolute; left: 50%; top: 14%; transform: translateX(-50%); z-index: 3; font: 700 clamp(28px, 4.4vw, 64px)/1 Fredoka, sans-serif; letter-spacing: .02em; color: #fff; text-shadow: 0 0 24px rgba(95,225,255,.9), 0 0 60px rgba(30,107,255,.7); opacity: 0; pointer-events: none; white-space: nowrap; }
+#power { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; font: 700 22px Fredoka, sans-serif; letter-spacing: .04em; color: #dffaff; text-shadow: 0 0 12px #5fe1ff, 0 0 28px #1e6bff; opacity: 0; transition: opacity .2s; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#power.max { color: #fff3c4; text-shadow: 0 0 14px #ffd36b, 0 0 34px #ff8a1a; }
 #bubble { position: absolute; z-index: 3; padding: 6px 14px; border-radius: 14px; background: #fff; color: #1a1f3a; font: 700 18px Fredoka, sans-serif; opacity: 0; transform: scale(.6); transition: opacity .25s, transform .3s cubic-bezier(.2,1.6,.4,1); pointer-events: none; }
 #bubble.on { opacity: 1; transform: scale(1); }
 

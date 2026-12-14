@@ -34,7 +34,7 @@ const rec = new Recorder($('gl') as HTMLCanvasElement, audio);
 
 // ---------- effect state ----------
 const fx = { aura: 0, auraCol: new THREE.Color(0.35, 0.85, 1), night: 0, nightT: 0, pink: 0, pinkT: 0, warm: 0 };
-const ch = { k: 0, x: 0, y: 0, r: 0, vis: 0, ang: null as number | null, hist: [] as { x: number; y: number; t: number }[], full: 0, sepHist: [] as { t: number; s: number }[], beam: 0, bx: 0, by: 0, hinted: false };
+const ch = { k: 0, x: 0, y: 0, r: 0, vis: 0, ang: null as number | null, hist: [] as { x: number; y: number; t: number }[], full: 0, sepHist: [] as { t: number; s: number }[], beam: 0, bx: 0, by: 0, hinted: false, twists: 0 };
 let crown = 0, petalRain = 0, roseRain = 0, nightHold = 0, claps: number[] = [];
 let lastDraw: Pt | null = null, hue = 0, demo = false, started = false;
 const mouse = { x: 0, y: 0, down: false };
@@ -66,7 +66,8 @@ function onEvent(e: GEvent) {
     case 'snap': {
       fx.pinkT = 1; nightHold = Math.max(nightHold, 0); audio.snap(); stage.shockwave(e.x, e.y, 0.6);
       sparks(e.x, e.y, 140, ['#ff6fae', '#ffd1e6', '#ffffff'], 380, 1, 120, 2.4, 3);
-      sprites(e.x, e.y, 46, A.ROSE, 560, { life: 3.2, g: 260, size: [30, 58] });
+      sprites(e.x, e.y, 34, A.ROSE, 560, { life: 3.2, g: 260, size: [30, 58] });
+      sprites(e.x, e.y, 22, A.FLOWER, 480, { life: 3.2, g: 220, size: [26, 48] });
       sprites(e.x, e.y, 40, A.PETAL, 420, { life: 3.4, g: 140, size: [16, 26] });
       roseRain = 6; petalRain = 8; ui.hit('snap'); toast('SNAP', '#ff8ac2');
       break;
@@ -95,6 +96,18 @@ function onEvent(e: GEvent) {
       for (let i = 0; i < 18; i++) stage.sprites.emit({ x: e.x + rnd(-R, R), y: e.y + rnd(-R * 0.5, R * 0.5), vx: rnd(-30, 30), vy: rnd(-160, -70), drag: 0.6, g: -20, life: rnd(2.2, 3.4), size: rnd(26, 46), color: [1, 1, 1, 1], kind: 1, atlas: A.HEART, spin: rnd(-1, 1) });
       break;
     }
+    case 'twist': {
+      if (ch.k >= 1 || ch.beam > 0) break;
+      ch.k = Math.min(1, ch.k + 0.34); ch.twists++; audio.zap(); audio.whoosh(ch.k);
+      stage.shockwave(e.x, e.y, 0.35 + ch.k * 0.4); stage.ca = Math.max(stage.ca, 0.4 + ch.k * 0.5); stage.shake = 6 + ch.k * 10;
+      sparks(e.x, e.y, 90 + ch.k * 120, ch.k > 0.66 ? ['#ffd36b', '#fff3c4', '#ffffff'] : ['#9ff3ff', '#ffffff', '#5fe1ff'], 260 + ch.k * 240, 0.7, 0, 2.8, 3);
+      ui.hit('charge', `${Math.round(ch.k * 100)}%`);
+      break;
+    }
+    case 'release': {
+      if (ch.k >= 0.99 && ch.beam <= 0) { ch.x = e.x; ch.y = e.y; blast(); }
+      break;
+    }
     case 'miss': {
       ui.hit('miss'); toast('I miss you', '#ffd1e6'); audio.chime(); fx.pinkT = Math.max(fx.pinkT, 0.7); stage.moon.visT = 1; stage.moon.smileT = 1;
       fx.nightT = 1; nightHold = 20;
@@ -107,11 +120,16 @@ function onEvent(e: GEvent) {
 
 function blast() {
   const W = stage.W, H = stage.H, x = ch.x, y = ch.y;
-  ch.k = 0; ch.full = 0; ch.beam = 1; ch.hinted = false; ch.bx = x; ch.by = y; audio.humStop(); audio.beam(); audio.boom(true);
-  stage.flash = 0.9; stage.ca = 1.4; stage.shake = 28; stage.shockwave(x, y, 1.6); setTimeout(() => stage.shockwave(x, y, 1.0), 180);
+  ch.k = 0; ch.full = 0; ch.beam = 1; ch.hinted = false; ch.twists = 0; ch.bx = x; ch.by = y; audio.humStop(); audio.beam(); audio.boom(true);
+  stage.flash = 0.42; stage.ca = 1.4; stage.shake = 28; stage.shockwave(x, y, 1.6); setTimeout(() => stage.shockwave(x, y, 1.0), 180);
   toast('HAAAA!', '#9ff3ff'); ui.hit('charge');
   sparks(x, y, 700, ['#ffffff', '#9ff3ff', '#5fe1ff', '#3d7bff'], Math.max(W, H) * 0.7, 1.4, 60, 3, 0);
-  sprites(x, y, 140, [...A.FLOWER, ...A.PETAL, ...A.ROSE], Math.max(W, H) * 0.55, { life: 5, g: 240, size: [22, 52], up: 160 });
+  sprites(x, y, 110, [...A.FLOWER, ...A.PETAL, ...A.ROSE], Math.max(W, H) * 0.55, { life: 5, g: 240, size: [22, 52], up: 160 });
+  // flower spiral: golden-angle (phyllotaxis) bloom expanding from the blast
+  for (let i = 0; i < 120; i++) {
+    const a = i * 2.39996, r = Math.sqrt(i / 120), sp = Math.max(W, H) * 0.62 * r + 60;
+    stage.sprites.emit({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, drag: 1.6, g: 30, life: 4.2 + r, size: 26 + 26 * (1 - r), color: [1, 1, 1, 1], kind: 1, atlas: A.FLOWER[i % A.FLOWER.length], spin: (i % 2 ? 1 : -1) * 0.8, delay: r * 0.35 });
+  }
   fx.nightT = 1; nightHold = 32;
   [0.2, 0.8, 0.5, 0.33, 0.67, 0.12, 0.88].forEach((f, i) => setTimeout(() => fw.launch(W * f, H * rnd(0.12, 0.32)), 600 + i * 320));
   setTimeout(() => { fw.fountain(W * 0.05, 7); fw.fountain(W * 0.95, 7); fw.fountain(W * 0.28, 5, ['#9ff3ff', '#ffffff', '#5fe1ff']); fw.fountain(W * 0.72, 5, ['#ff8ac2', '#ffffff', '#ffd1e6']); }, 400);
@@ -122,7 +140,8 @@ function blast() {
 // ---------- charge (two hands facing, moving in circles) ----------
 function updateCharge(dt: number, now: number) {
   let c: { x: number; y: number } | null = null, sep = 0;
-  if (gest.pair) { c = gest.pair; sep = gest.pair.sep; }
+  if (gest.fist) { c = gest.fist; sep = gest.fist.size * 2.8; }
+  else if (gest.pair) { c = gest.pair; sep = gest.pair.sep; }
   else if (mouse.down && demo) { c = mouse; sep = 220; }
   if (c) {
     if (ch.vis < 0.05) { ch.x = c.x; ch.y = c.y; }
@@ -134,10 +153,10 @@ function updateCharge(dt: number, now: number) {
     let gain = 0; if (ch.ang !== null && rad > Math.min(stage.W, stage.H) * 0.018) { let d = a - ch.ang; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; gain = Math.min(Math.abs(d), 0.6); }
     ch.ang = a;
     if (ch.k < 1) { ch.k = clamp(ch.k + (gain / (Math.PI * 2)) * 0.32 + dt * 0.07, 0, 1); if (ch.k > 0.02) audio.humStart(); }
-    if (!ch.hinted && ch.k > 0.04 && ch.k < 0.5) { ch.hinted = true; toast('Move your hands in circles ↻', '#9ff3ff'); }
+    if (!ch.hinted && ch.k > 0.04 && ch.k < 0.5) { ch.hinted = true; toast(gest.fist ? 'Twist your fist ⟲⟳' : 'Move your hands in circles ↻', '#9ff3ff'); }
     ch.sepHist.push({ t: now, s: sep }); while (ch.sepHist.length && now - ch.sepHist[0].t > 320) ch.sepHist.shift();
     if (ch.k >= 1) {
-      if (!ch.full) { ch.full = now; toast('FULL POWER — PUSH!', '#ffd36b'); audio.boom(); stage.shockwave(ch.x, ch.y, 0.5); }
+      if (!ch.full) { ch.full = now; toast(gest.fist ? 'FULL POWER — OPEN YOUR HAND!' : 'FULL POWER — PUSH!', '#ffd36b'); audio.boom(); stage.shockwave(ch.x, ch.y, 0.5); }
       const s0 = ch.sepHist[0]?.s ?? sep, pushed = sep > s0 * 1.35;
       if (pushed || now - ch.full > 1600) blast();
     }
@@ -185,7 +204,7 @@ function updateFace(dt: number) {
     f.top.forEach((p, i) => {
       const k = clamp(crown * 1.6 - Math.abs(i - 5) * 0.08, 0, 1), pop = k * (1 + 0.15 * Math.sin(stage.time * 3 + i));
       const nx = p.x - f.cx, up = f.w * 0.07;
-      stage.face.add(p.x + nx * 0.08, p.y - up, f.w * (i % 2 ? 0.2 : 0.26) * pop, i % 3 === 0 ? A.ROSE[1] : i % 3 === 1 ? A.FLOWER[0] : A.FLOWER[1], k, (i - 5) * 0.18);
+      stage.face.add(p.x + nx * 0.08, p.y - up, f.w * (i % 2 ? 0.2 : 0.26) * pop, i % 3 === 0 ? A.ROSE[i % 2] : A.FLOWER[(i * 3) % A.FLOWER.length], k, (i - 5) * 0.18);
     });
     for (const c of f.cheeks) stage.face.add(c.x, c.y, f.w * 0.42, -1, s * 0.9);
     if (s > 0.5 && Math.random() < dt * 6) { const p = pick(f.top); stage.glow.emit({ x: p.x + rnd(-20, 20), y: p.y - f.w * 0.1, vx: rnd(-20, 20), vy: rnd(-60, -20), drag: 1, life: 1.2, size: rnd(7, 11), color: [...hex(pick(['#ffd36b', '#ffffff', '#ffb3cf']), 2.4), 1], kind: 3 }); }
@@ -199,10 +218,12 @@ function updateDraw(dt: number) {
   const p = gest.draw ?? (demo && keys.has('KeyP') ? mouse : null);
   if (p) {
     hue = (hue + dt * 0.25) % 1;
-    const from = lastDraw ?? p, steps = Math.max(1, Math.ceil(dist(from, p) / 6));
+    const jump = lastDraw ? dist(lastDraw, p) > Math.min(stage.W, stage.H) * 0.25 : false;
+    const from = !lastDraw || jump ? p : lastDraw, steps = Math.max(1, Math.ceil(dist(from, p) / 4));
     for (let i = 0; i < steps; i++) {
       const t = i / steps, x = from.x + (p.x - from.x) * t, y = from.y + (p.y - from.y) * t, c = new THREE.Color().setHSL((hue + t * 0.01) % 1, 1, 0.62);
-      stage.glow.emit({ x, y, vx: rnd(-10, 10), vy: rnd(-10, 10), drag: 3, life: rnd(1.4, 2.0), size: rnd(10, 16), color: [c.r * 2.6, c.g * 2.6, c.b * 2.6, 1], kind: 0 });
+      stage.glow.emit({ x, y, vx: rnd(-6, 6), vy: rnd(-6, 6), drag: 3, life: rnd(2.0, 2.6), size: rnd(12, 17), color: [c.r * 2.4, c.g * 2.4, c.b * 2.4, 1], kind: 0 });
+      if (i % 3 === 0) stage.glow.emit({ x, y, life: 1.2, size: 7, color: [2.8, 2.8, 2.8, 1], kind: 0 });
       if (Math.random() < 0.08) stage.glow.emit({ x, y, vx: rnd(-60, 60), vy: rnd(-60, 20), drag: 1.5, g: 80, life: 0.8, size: 7, color: [3, 3, 3, 1], kind: 3 });
     }
     lastDraw = { x: p.x, y: p.y, z: 0 }; ui.on('draw', true);
@@ -292,6 +313,7 @@ function frame(now: number) {
     gest.update(tracker.freshHands(), tracker.freshFace(), onset, now, stage.W, stage.H);
     for (const e of gest.events) onEvent(e);
     updateCharge(dt, now); updateFace(dt); updateDraw(dt); updateAmbient(dt);
+    const pw = $('power'); if (ch.k > 0.02 && ch.vis > 0.3 && ch.beam <= 0) { pw.style.opacity = '1'; pw.style.transform = `translate(${ch.x}px, ${ch.y - ch.r * 2.2 - 30}px) translate(-50%, -50%) scale(${1 + ch.k * 0.25})`; pw.textContent = `POWER ${Math.floor(ch.k * 9001).toLocaleString()}${ch.k >= 1 ? '!!' : ''}`; pw.classList.toggle('max', ch.k >= 1); } else pw.style.opacity = '0';
     ui.meter('charge', ch.k); ui.meter('smile', Math.max(gest.smile, forceSmile > 0 ? 1 : 0)); ui.on('charge', ch.k > 0.02);
   }
   fw.update(dt);
