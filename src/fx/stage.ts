@@ -3,7 +3,6 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Particles } from './particles';
 import { makeAtlas } from './atlas';
 import { HeartGlow } from './heart';
@@ -26,12 +25,7 @@ ${NOISE}
 vec2 vuv(vec2 uv){ vec2 s = vec2(1.0 - uv.x, 1.0 - uv.y); vec2 v = (s - uCover.zw) / uCover.xy; return vec2(v.x, 1.0 - v.y); }
 float mask(vec2 uv){ vec2 v = vuv(uv); if (v.x<0.0||v.y<0.0||v.x>1.0||v.y>1.0) return 0.0; return texture2D(uMask, v).a; }
 // soft, feathered person mask (9-tap gaussian on the temporally smoothed mask)
-float personMask(vec2 uv){
-  vec2 px = vec2(2.0) / uRes; float m = mask(uv) * 0.25;
-  m += (mask(uv + vec2(px.x, 0.0)) + mask(uv - vec2(px.x, 0.0)) + mask(uv + vec2(0.0, px.y)) + mask(uv - vec2(0.0, px.y))) * 0.125;
-  m += (mask(uv + px) + mask(uv - px) + mask(uv + vec2(px.x, -px.y)) + mask(uv + vec2(-px.x, px.y))) * 0.0625;
-  return smoothstep(0.26, 0.64, m);
-}
+float personMask(vec2 uv){ return smoothstep(0.26, 0.64, mask(uv)); }
 // how far inside the body a pixel is (for rim light)
 float innerEdge(vec2 uv, float pm){
   float w = 0.0; vec2 asp = vec2(uRes.y / uRes.x, 1.0) * 0.016;
@@ -74,32 +68,35 @@ void main(){
   } else {
     float v = 1.0 - length((uv - vec2(0.5, 0.42)) * vec2(1.0, 1.25));
     col = mix(vec3(0.01, 0.015, 0.04), vec3(0.08, 0.11, 0.26), clamp(v, 0.0, 1.0));
-    col += 0.03 * fbm(uv * 3.0 + uTime * 0.02);
+    col += 0.03 * n2(uv * 3.0 + uTime * 0.02);
     col = col * col * 1.6; // authored in sRGB-ish space -> linear
   }
   if (uHasMask > 0.5) {
     m = mask(uv);
-    // blurred mask -> glow just outside the body
-    float b = 0.0, tot = 0.0;
-    for (int i = 0; i < 16; i++) {
-      float a = float(i) * 0.3927, r = 0.012 + 0.018 * fract(float(i) * 0.618);
-      vec2 o = vec2(cos(a), sin(a) * uRes.x / uRes.y) * r * (1.0 + 0.6 * uAura);
-      b += mask(uv + o + vec2(0.0, -0.01 * uAura)); tot += 1.0;
+    // glow just outside the body + rising flames: only computed while the aura is on
+    float aura = 0.0;
+    if (uAura > 0.01) {
+      float b = 0.0;
+      for (int i = 0; i < 12; i++) {
+        float a = float(i) * 0.5236, r = 0.012 + 0.018 * fract(float(i) * 0.618);
+        vec2 o = vec2(cos(a), sin(a) * uRes.x / uRes.y) * r * (1.0 + 0.6 * uAura);
+        b += mask(uv + o + vec2(0.0, -0.01 * uAura));
+      }
+      b /= 12.0;
+      float edge = clamp(b * 1.8 - m * 1.25, 0.0, 1.0);
+      if (edge > 0.0) {
+        float fl = fbm(vec2(uv.x * 9.0, uv.y * 4.5 - uTime * 2.6)) * fbm(vec2(uv.x * 4.0 + 3.0, uv.y * 3.0 - uTime * 1.7));
+        aura = edge * (0.55 + 1.4 * fl) * uAura;
+        col += uAuraCol * aura * 2.2 + vec3(1.0) * aura * aura * 0.6;
+      }
     }
-    b /= tot;
-    float edge = clamp(b * 1.8 - m * 1.25, 0.0, 1.0);
-    // rising flames
-    float fl = fbm(vec2(uv.x * 9.0, uv.y * 4.5 - uTime * 2.6)) * fbm(vec2(uv.x * 4.0 + 3.0, uv.y * 3.0 - uTime * 1.7));
-    float aura = edge * (0.55 + 1.4 * fl) * uAura;
-    col += uAuraCol * aura * 2.2 + vec3(1.0) * aura * aura * 0.6;
     // night: darken the room behind the person, keep the person readable
     col *= mix(1.0, mix(0.32, 0.8, m), uNight);
     // background removal: keep only the person, replace the room with the sky
     if (uHasVideo > 0.5) {
       float pm = personMask(uv);
       // rim light: colored light wrapping the edges of the body, matched to what's happening
-      float rim = innerEdge(uv, pm);
-      col += uRimCol * rim * uRim * 0.75;
+      if (uRim > 0.01 && pm > 0.0) col += uRimCol * innerEdge(uv, pm) * uRim * 0.75;
       if (uBgOff > 0.0) {
         // match the person to the night scene a little, then composite over the sky
         col = mix(col, col * vec3(0.9, 0.92, 1.04), uBgOff * 0.5);
@@ -177,7 +174,8 @@ const FinalShader = {
   float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
   void main(){
     vec2 d = vUv - 0.5; float k = uCA * 0.012;
-    vec3 c = vec3(texture2D(tDiffuse, vUv - d * k).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + d * k).b);
+    vec3 c = texture2D(tDiffuse, vUv).rgb;
+    if (k > 0.0001) c = vec3(texture2D(tDiffuse, vUv - d * k).r, c.g, texture2D(tDiffuse, vUv + d * k).b);
     // soft highlight roll-off instead of hard clipping (keeps detail in bright light)
     vec3 kn = vec3(0.72); c = mix(c, kn + (1.0 - kn) * (1.0 - exp(-(c - kn) / (1.0 - kn))), step(kn, c));
     // filmic split-tone: cool shadows, warm highlights
@@ -186,6 +184,8 @@ const FinalShader = {
     c *= 1.0 - 0.38 * smoothstep(0.35, 0.85, length(d * vec2(1.0, 0.8)));
     c += (h(vUv * 1000.0 + uTime) - 0.5) * 0.014;
     c = mix(c, uFlashCol, clamp(uFlash, 0.0, 1.0));
+    c = clamp(c, 0.0, 1.0);
+    c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); // linear -> sRGB (replaces a separate output pass)
     gl_FragColor = vec4(c, 1.0);
   }`,
 };
@@ -236,7 +236,7 @@ export class Stage {
   lily = new Lily(); heart = new HeartGlow();
   moon: Moon;
   W = 1; H = 1; dpr = 1;
-  private waveI = 0;
+  private waveI = 0; private lastWave = -10;
   time = 0;
   flash = 0; ca = 0;
   shake = 0;
@@ -281,7 +281,6 @@ export class Stage {
     this.light = new ShaderPass(LightShader); this.composer.addPass(this.light);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.35, 1.0); this.composer.addPass(this.bloom);
     this.final = new ShaderPass(FinalShader); this.composer.addPass(this.final);
-    this.composer.addPass(new OutputPass());
     addEventListener('resize', () => this.resize()); this.resize();
   }
 
@@ -289,7 +288,7 @@ export class Stage {
     this.W = innerWidth; this.H = innerHeight; this.dpr = this.recScale > 0 ? this.recScale : Math.min(devicePixelRatio || 1, 1.25) * this.quality;
     this.renderer.setPixelRatio(this.dpr); this.renderer.setSize(this.W, this.H, false);
     this.composer.setPixelRatio(this.dpr); this.composer.setSize(this.W, this.H);
-    this.bloom.resolution.set(this.W * this.dpr / 2, this.H * this.dpr / 2);
+    this.bloom.resolution.set(this.W * this.dpr / 3, this.H * this.dpr / 3);
     Object.assign(this.cam, { left: 0, right: this.W, top: 0, bottom: -this.H }); this.cam.updateProjectionMatrix();
     this.tracker.W = this.W; this.tracker.H = this.H;
     this.vMat.uniforms.uRes.value.set(this.W, this.H);
@@ -301,7 +300,7 @@ export class Stage {
   setRecordWidth(w: number) { this.recScale = w > 0 ? w / innerWidth : 0; this.resize(); }
 
   shockwave(x: number, y: number, strength = 1) {
-    this.shock.uniforms.uWaves.value[this.waveI].set(x / this.W, 1 - y / this.H, this.time, strength);
+    this.shock.uniforms.uWaves.value[this.waveI].set(x / this.W, 1 - y / this.H, this.time, strength); this.lastWave = this.time;
     this.waveI = (this.waveI + 1) % 4;
   }
 
@@ -316,7 +315,7 @@ export class Stage {
     const g = this.bolts.geometry; (g.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true; g.setDrawRange(0, n * 2);
   }
   setBeam(x: number, y: number, w: number, k: number) {
-    this.beam.visible = k > 0.01; this.beam.position.set(x, -y / 2, 0); this.beam.scale.set(w, y + 40, 1); this.beamMat.uniforms.uK.value = k * 0.8;
+    this.beam.visible = k > 0.01; this.beam.position.set(x, -y / 2, 0); this.beam.scale.set(w, y + 40, 1); this.beamMat.uniforms.uK.value = k * 0.5;
   }
 
   bgOff = 0; bgOffT = 1;
@@ -333,6 +332,7 @@ export class Stage {
     this.glow.update(this.time, this.dpr); this.sprites.update(this.time, this.dpr);
     this.face.update(this.dpr); this.lily.update(dt, this.dpr); this.heart.update(dt / Math.max(0.2, this.timeScale), this.dpr);
     this.shock.uniforms.uTime.value = this.time; this.shock.uniforms.uHaze.value.copy(this.haze);
+    this.shock.enabled = this.time - this.lastWave < 1.5 || this.haze.w > 0.002;
     this.light.uniforms.uLight.value.copy(this.lightPos); this.light.uniforms.uRays.value = this.rays; this.light.uniforms.uStreak.value = this.streak; this.light.enabled = this.rays > 0.01 || this.streak > 0.01;
     u.uRim.value = this.rim; u.uRimCol.value.copy(this.rimCol);
     this.flash = Math.max(0, this.flash - dt * 1.8); this.ca = Math.max(0, this.ca - dt * 1.5);
