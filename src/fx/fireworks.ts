@@ -9,7 +9,7 @@ const PAL = [
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 const pick = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 
-type Shell = { sx: number; tx: number; ty: number; t: number; dur: number; pal: string[]; kind: string; text?: string; textCol?: string[] };
+type Shell = { sx: number; sy?: number; tx: number; ty: number; t: number; dur: number; pal: string[]; kind: string; text?: string; textCol?: string[] };
 type Fountain = { x: number; y: number; t: number; dur: number; col: string[] };
 
 export class Fireworks {
@@ -22,6 +22,10 @@ export class Fireworks {
     this.shells.push({ sx: x + rnd(-40, 40), tx: x, ty: y, t: 0, dur: opt.dur ?? rnd(0.9, 1.3), pal: opt.pal ?? pick(PAL), kind: opt.kind ?? pick(['peony', 'peony', 'ring', 'willow', 'crackle']), text: opt.text, textCol: opt.textCol });
     this.audio.whistle();
   }
+  // launch from a point (e.g. your hand) instead of the bottom edge
+  launchFrom(x0: number, y0: number, tx: number, ty: number) {
+    this.shells.push({ sx: x0, sy: y0, tx, ty, t: 0, dur: 0.75, pal: pick(PAL), kind: pick(['peony', 'ring', 'crackle']) }); this.audio.whistle();
+  }
   volley(n: number, spacing = 0.3, y0 = 0.1, y1 = 0.34) { for (let i = 0; i < n; i++) setTimeout(() => this.launch(this.W * rnd(0.1, 0.9), this.H * rnd(y0, y1)), i * spacing * 1000); }
   fountain(x: number, dur: number, col = ['#ffd36b', '#fff3c4', '#ffb13b']) { this.fountains.push({ x, y: this.H + 4, t: 0, dur, col }); }
 
@@ -29,7 +33,7 @@ export class Fireworks {
     for (let i = this.shells.length - 1; i >= 0; i--) {
       const s = this.shells[i]; s.t += dt;
       const k = Math.min(1, s.t / s.dur), e = 1 - Math.pow(1 - k, 2.3);
-      const x = s.sx + (s.tx - s.sx) * e + Math.sin(s.t * 18) * 1.5, y = this.H + 10 + (s.ty - this.H - 10) * e;
+      const y0 = s.sy ?? this.H + 10, x = s.sx + (s.tx - s.sx) * e + Math.sin(s.t * 18) * 1.5, y = y0 + (s.ty - y0) * e;
       for (let j = 0; j < 2; j++) this.glow.emit({ x: x + rnd(-1, 1), y: y + rnd(-1, 1), vx: rnd(-15, 15), vy: rnd(20, 70), drag: 2, g: 60, life: rnd(0.35, 0.6), size: rnd(6, 10), color: [...hex('#ffcf8a', 1.6), 1], kind: 3 });
       if (k >= 1) { this.shells.splice(i, 1); this.explode(s); }
     }

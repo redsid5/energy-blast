@@ -36,56 +36,23 @@ float innerEdge(vec2 uv, float pm){
   for (int i = 0; i < 8; i++) { float a = float(i) * 0.785; w += mask(uv + vec2(cos(a), sin(a)) * asp); }
   return pm * clamp(1.0 - (w / 8.0) * 1.12, 0.0, 1.0);
 }
-// replacement background: cinematic night sky with aurora, milky way, shooting stars and misty mountains
+// replacement background: a clean, minimal night sky (deep gradient, fine stars, the odd shooting star)
 vec3 sky(vec2 uv){
   float t = uTime, asp = uRes.x / uRes.y; vec2 p = vec2(uv.x * asp, uv.y);
-  vec3 c = mix(vec3(0.10, 0.035, 0.11), vec3(0.018, 0.02, 0.07), smoothstep(0.1, 0.45, uv.y));
-  c = mix(c, vec3(0.003, 0.004, 0.016), smoothstep(0.45, 1.0, uv.y));
-  // milky way
-  float band = exp(-pow((uv.y - 0.66 - 0.22 * (uv.x - 0.5)) * 4.5, 2.0));
-  float neb = fbm(p * 2.6 + vec2(t * 0.004, 0.0)), neb2 = fbm(p * 6.5 - vec2(t * 0.006, t * 0.002));
-  c += band * (vec3(0.11, 0.07, 0.17) * neb + vec3(0.04, 0.08, 0.15) * neb2 * neb * 1.4);
-  c -= band * 0.05 * smoothstep(0.55, 0.75, fbm(p * 9.0 + 3.0));   // dust lanes
-  // aurora curtains
-  for (int i = 0; i < 3; i++) {
-    float fi = float(i);
-    float y0 = 0.56 + fi * 0.075 + 0.05 * sin(p.x * 1.6 + t * 0.12 + fi * 2.1) + 0.05 * fbm(vec2(p.x * 1.8 + t * 0.04, fi * 3.0));
-    float d = uv.y - y0;
-    float curtain = smoothstep(-0.012, 0.004, d) * exp(-max(d, 0.0) * (11.0 + fi * 3.0));
-    float rays = 0.35 + 0.65 * fbm(vec2(p.x * 22.0 + t * 0.25 + fi * 7.0, uv.y * 1.5 - t * 0.05));
-    vec3 ac = mix(vec3(0.15, 1.0, 0.65), vec3(0.85, 0.3, 1.0), fi * 0.5);
-    c += ac * curtain * rays * (0.13 + 0.06 * sin(t * 0.35 + fi * 1.7)) * smoothstep(0.25, 0.5, uv.y);
-  }
-  // stars, two layers, twinkling
-  for (int L = 0; L < 2; L++) {
-    float sc = L == 0 ? 2.5 : 1.4; vec2 g = uv * uRes / (sc * 2.2); vec2 cell = floor(g);
-    float r = h(cell + float(L) * 17.0);
-    float th = L == 0 ? 0.975 : 0.992;
-    if (r > th) { vec2 o = vec2(h(cell + 3.1), h(cell + 7.7)) - 0.5; float d = length(fract(g) - 0.5 - o * 0.6);
-      float tw = 0.6 + 0.4 * sin(t * (1.0 + r * 5.0) + r * 60.0);
-      vec3 sc3 = mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.85, 0.7), h(cell + 1.3));
-      c += sc3 * smoothstep(0.32, 0.0, d) * tw * (r - th) / (1.0 - th) * (L == 0 ? 1.0 : 1.8) * smoothstep(0.22, 0.55, uv.y); }
-  }
-  // shooting star every ~6s
-  float ph = fract(t / 6.0), cyc = floor(t / 6.0);
-  if (ph < 0.14) {
-    vec2 a0 = vec2((0.25 + 0.65 * h(vec2(cyc, 1.0))) * asp, 0.78 + 0.16 * h(vec2(cyc, 2.0)));
-    vec2 dir = normalize(vec2(-1.0, -0.42)); vec2 head = a0 + dir * (ph / 0.14) * 0.55, tail = head - dir * 0.2;
+  vec3 c = mix(vec3(0.035, 0.02, 0.06), vec3(0.008, 0.01, 0.035), smoothstep(0.0, 0.55, uv.y));
+  c = mix(c, vec3(0.002, 0.003, 0.012), smoothstep(0.55, 1.0, uv.y));
+  c += vec3(0.03, 0.025, 0.06) * n2(p * 1.6 + vec2(t * 0.01, 0.0)) * smoothstep(0.3, 0.9, uv.y);
+  vec2 g = uv * uRes / 4.5; vec2 cell = floor(g); float r = h(cell);
+  if (r > 0.982) { vec2 o = vec2(h(cell + 3.1), h(cell + 7.7)) - 0.5; float d = length(fract(g) - 0.5 - o * 0.6);
+    float tw = 0.6 + 0.4 * sin(t * (1.0 + r * 4.0) + r * 60.0);
+    c += vec3(0.85, 0.9, 1.0) * smoothstep(0.3, 0.0, d) * tw * (r - 0.982) * 55.0 * smoothstep(0.15, 0.5, uv.y); }
+  float ph = fract(t / 9.0), cyc = floor(t / 9.0);
+  if (ph < 0.12) {
+    vec2 a0 = vec2((0.25 + 0.65 * h(vec2(cyc, 1.0))) * asp, 0.8 + 0.14 * h(vec2(cyc, 2.0)));
+    vec2 dir = normalize(vec2(-1.0, -0.42)); vec2 head = a0 + dir * (ph / 0.12) * 0.5, tail = head - dir * 0.16;
     vec2 pa = p - tail, ba = head - tail; float hh = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-    c += vec3(0.85, 0.92, 1.0) * exp(-length(pa - ba * hh) * 700.0) * hh * hh * (1.0 - ph / 0.14) * 2.0;
+    c += vec3(0.85, 0.92, 1.0) * exp(-length(pa - ba * hh) * 800.0) * hh * hh * (1.0 - ph / 0.12) * 1.6;
   }
-  // misty mountains with warm village lights
-  float r1 = 0.2 + 0.075 * fbm(vec2(p.x * 1.3, 3.0)) + 0.02 * n2(vec2(p.x * 9.0, 1.0));
-  float r2 = 0.12 + 0.05 * fbm(vec2(p.x * 2.6 + 10.0, 7.0));
-  c += vec3(0.32, 0.1, 0.26) * exp(-max(uv.y - r1, 0.0) * 16.0) * 0.22;           // horizon glow
-  if (uv.y < r1) {
-    c = mix(c, vec3(0.016, 0.014, 0.04), 0.9) + vec3(0.06, 0.03, 0.08) * smoothstep(r1 - 0.06, r1, uv.y) * 0.5;
-    vec2 lg = vec2(p.x * 60.0, uv.y * 110.0); vec2 lc = floor(lg);
-    if (h(lc) > 0.985 && uv.y < r1 - 0.01 && uv.y > r2) c += vec3(1.0, 0.7, 0.35) * smoothstep(0.35, 0.0, length(fract(lg) - 0.5)) * (0.6 + 0.4 * sin(t * 2.0 + h(lc) * 30.0)) * 0.8;
-  }
-  float mist = fbm(vec2(p.x * 2.0 - t * 0.02, uv.y * 6.0));
-  c += vec3(0.07, 0.05, 0.1) * mist * smoothstep(r1 + 0.04, r2, uv.y) * 0.6;
-  if (uv.y < r2) c = mix(c, vec3(0.006, 0.005, 0.014), 0.94);
   return c;
 }
 void main(){
@@ -301,7 +268,7 @@ export class Stage {
     this.sprites = new Particles(9000, false, this.atlas); this.sprites.points.renderOrder = 8; this.scene.add(this.sprites.points);
     this.glow = new Particles(60000, true, null); this.glow.points.renderOrder = 9; this.scene.add(this.glow.points);
     this.face = new FaceSprites(this.atlas); this.face.points.renderOrder = 10; this.scene.add(this.face.points);
-    this.moon = new Moon(); this.moon.mesh.renderOrder = 4; this.scene.add(this.moon.mesh);
+    this.moon = new Moon(); // kept for API compatibility, not added to the scene
 
     const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(this.renderer, rt);
@@ -315,7 +282,7 @@ export class Stage {
   }
 
   resize() {
-    this.W = innerWidth; this.H = innerHeight; this.dpr = this.recScale > 0 ? this.recScale : Math.min(devicePixelRatio || 1, 2) * this.quality;
+    this.W = innerWidth; this.H = innerHeight; this.dpr = this.recScale > 0 ? this.recScale : Math.min(devicePixelRatio || 1, 1.5) * this.quality;
     this.renderer.setPixelRatio(this.dpr); this.renderer.setSize(this.W, this.H, false);
     this.composer.setPixelRatio(this.dpr); this.composer.setSize(this.W, this.H);
     this.bloom.resolution.set(this.W * this.dpr / 2, this.H * this.dpr / 2);
@@ -361,9 +328,8 @@ export class Stage {
     this.ballMat.uniforms.uTime.value = this.time; this.beamMat.uniforms.uTime.value = this.time;
     this.glow.update(this.time, this.dpr); this.sprites.update(this.time, this.dpr);
     this.face.update(this.dpr);
-    this.moon.update(dt);
     this.shock.uniforms.uTime.value = this.time; this.shock.uniforms.uHaze.value.copy(this.haze);
-    this.light.uniforms.uLight.value.copy(this.lightPos); this.light.uniforms.uRays.value = this.rays; this.light.uniforms.uStreak.value = this.streak;
+    this.light.uniforms.uLight.value.copy(this.lightPos); this.light.uniforms.uRays.value = this.rays; this.light.uniforms.uStreak.value = this.streak; this.light.enabled = this.rays > 0.01 || this.streak > 0.01;
     u.uRim.value = this.rim; u.uRimCol.value.copy(this.rimCol);
     this.flash = Math.max(0, this.flash - dt * 1.8); this.ca = Math.max(0, this.ca - dt * 1.5);
     this.final.uniforms.uFlash.value = this.flash; this.final.uniforms.uCA.value = this.ca; this.final.uniforms.uTime.value = this.time;
