@@ -7,6 +7,7 @@ import { Particles } from './particles';
 import { makeAtlas } from './atlas';
 import { HeartGlow } from './heart';
 import { Lily } from './lily';
+import { LoveRose } from './loverose';
 import type { Tracker } from '../input/tracker';
 
 const NOISE = /* glsl */ `
@@ -233,7 +234,7 @@ export class Stage {
   beam: THREE.Mesh; beamMat: THREE.ShaderMaterial;
   bolts: THREE.LineSegments; boltPos: Float32Array;
   face: FaceSprites;
-  lily = new Lily(); heart = new HeartGlow();
+  lily = new Lily(); rose = new LoveRose(); heart = new HeartGlow();
   moon: Moon;
   W = 1; H = 1; dpr = 1;
   private waveI = 0; private lastWave = -10;
@@ -272,7 +273,7 @@ export class Stage {
     this.glow = new Particles(60000, true, null); this.glow.points.renderOrder = 9; this.scene.add(this.glow.points);
     this.face = new FaceSprites(this.atlas); this.face.points.renderOrder = 10; this.scene.add(this.face.points);
     this.moon = new Moon(); // kept for API compatibility, not added to the scene
-    this.scene.add(this.lily.group); this.scene.add(this.heart.group);
+    this.scene.add(this.lily.group); this.scene.add(this.rose.group); this.scene.add(this.heart.group);
 
     const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 2 });
     this.composer = new EffectComposer(this.renderer, rt);
@@ -330,7 +331,7 @@ export class Stage {
     this.bgOff += ((tr.ready.seg && tr.camOn ? this.bgOffT : 0) - this.bgOff) * Math.min(1, dt * 4); u.uBgOff.value = this.bgOff;
     this.ballMat.uniforms.uTime.value = this.time; this.beamMat.uniforms.uTime.value = this.time;
     this.glow.update(this.time, this.dpr); this.sprites.update(this.time, this.dpr);
-    this.face.update(this.dpr); this.lily.update(dt, this.dpr); this.heart.update(dt / Math.max(0.2, this.timeScale), this.dpr);
+    this.face.update(this.dpr); this.lily.update(dt, this.dpr); this.rose.update(dt, this.dpr); this.heart.update(dt / Math.max(0.2, this.timeScale), this.dpr);
     this.shock.uniforms.uTime.value = this.time; this.shock.uniforms.uHaze.value.copy(this.haze);
     this.shock.enabled = this.time - this.lastWave < 1.5 || this.haze.w > 0.002;
     this.light.uniforms.uLight.value.copy(this.lightPos); this.light.uniforms.uRays.value = this.rays; this.light.uniforms.uStreak.value = this.streak; this.light.enabled = this.rays > 0.01 || this.streak > 0.01;

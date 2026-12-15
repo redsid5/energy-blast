@@ -280,6 +280,47 @@ function updateLily(dt: number) {
 }
 
 
+// ---------- language of love: hold an OK sign 👌 and a rose made of "I love you" in 60+ languages forms in your fingers ----------
+const rose = { on: false, hold: 0, lost: 0, demo: false };
+// thumb and index tips touch, the other three fingers stay up
+const okSign = (h: Pt[]) => { const s = handSize(h); return dist(h[4], h[8]) < s * 0.38 && openCount(h) >= 3 && dist(h[12], h[0]) > s * 1.25; };
+function updateRose(dt: number) {
+  const R = stage.rose, hs = tracker.view.map(h => h.pts), W = stage.W, H = stage.H;
+  const cand = hs.find(okSign);
+  const blocked = gest.heart || hm.active || finaleT > 0 || lily.on;
+  if (!rose.on) {
+    if ((cand && !blocked) || rose.demo) {
+      rose.hold += dt;
+      if (rose.hold > 0.55 || rose.demo) {
+        rose.on = true; rose.lost = 0; R.vis = 1; R.bloom(W, H); audio.chime(); setTimeout(() => audio.sparkle(), 900);
+        ui.hit('rose'); toast(`“I love you” in 60+ languages`, '#ff9ccb'); fx.pinkT = Math.max(fx.pinkT, 0.5);
+      }
+    } else rose.hold = 0;
+  }
+  if (!rose.on) return;
+  // hold the stem where thumb meets index; the rose points the way your fingers point
+  const h = cand ?? null;
+  if (h) {
+    const s = handSize(h), gx = (h[4].x + h[8].x) / 2, gy = (h[4].y + h[8].y) / 2;
+    let ux = h[9].x - h[0].x, uy = h[9].y - h[0].y; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
+    const k = R.build < 0.05 ? 1 : 0.3;
+    R.gx += (gx - R.gx) * k; R.gy += (gy - R.gy) * k; R.ux += (ux - R.ux) * k; R.uy += (uy - R.uy) * k;
+    const nl = Math.hypot(R.ux, R.uy) || 1; R.ux /= nl; R.uy /= nl;
+    R.scale += (s * 2.6 - R.scale) * (R.build < 0.05 ? 1 : 0.2);
+    rose.lost = 0;
+  } else if (rose.demo) {
+    R.gx = mouse.x || W * 0.5; R.gy = mouse.y || H * 0.72; R.ux = 0; R.uy = -1; R.scale = Math.min(W, H) * 0.3;
+  } else {
+    rose.lost += dt;
+    if (rose.lost > 0.6) { rose.on = false; rose.hold = 0; R.release(); audio.sparkle(); }
+  }
+  if (rose.on) R.open = Math.min(1, R.open + dt / 2.6);
+  ui.on('rose', rose.on);
+  // a few sparkles lift off the outer petals
+  if (rose.on && R.build > 1.5 && R.tips.length && Math.random() < dt * 8) { const t = pick(R.tips); stage.glow.emit({ x: t.x, y: t.y, vx: rnd(-20, 20), vy: rnd(-50, -15), drag: 1, life: rnd(1, 1.8), size: rnd(6, 10), color: [...hex(pick(['#ffb3d1', '#ffffff', '#ff6fae']), 1.8), 1], kind: 3 }); }
+}
+
+
 // ---------- heart moment: hold heart hands -> it beats, fills with stars, then the finale ----------
 const hm = { active: false, hold: 0, beats: 0, nextBeat: 0, lost: 0 };
 function updateHeart(dt: number) {
@@ -407,6 +448,7 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyJ') onEvent({ type: 'heart', x: m.x, y: m.y, r: 90 });
   else if (e.code === 'KeyN') finale(m.x || stage.W / 2, m.y || stage.H / 2, 120);
   else if (e.code === 'KeyI') onEvent({ type: 'miss', x: m.x, y: m.y });
+  else if (e.code === 'KeyO') { rose.demo = !rose.demo; if (!rose.demo && rose.on) { rose.on = false; stage.rose.release(); } }
   else if (e.code === 'KeyL') { lily.demo = !lily.demo; if (lily.demo) { stage.lily.open = 0; audio.chime(); } }
 });
 addEventListener('keyup', e => keys.delete(e.code));
@@ -455,7 +497,7 @@ function frame(now: number) {
     tracker.smooth(dt);
     gest.update(tracker.freshHands(), tracker.freshFace(), onset, now, stage.W, stage.H);
     for (const e of gest.events) onEvent(e);
-    updateCharge(dt, now); updateFace(dt); updateDraw(dt); updateAmbient(dt); updateLook(dt); updateLily(dt); updateHeart(dt); updateFinale(dt);
+    updateCharge(dt, now); updateFace(dt); updateDraw(dt); updateAmbient(dt); updateLook(dt); updateLily(dt); updateRose(dt); updateHeart(dt); updateFinale(dt);
     const pw = $('power'); if (ch.k > 0.02 && ch.vis > 0.3 && ch.beam <= 0) { pw.style.opacity = '1'; pw.style.transform = `translate(${ch.x}px, ${ch.y - ch.r * 2.2 - 30}px) translate(-50%, -50%) scale(${1 + ch.k * 0.25})`; pw.textContent = `POWER ${Math.floor(ch.k * 9001).toLocaleString()}${ch.k >= 1 ? '!!' : ''}`; pw.classList.toggle('max', ch.k >= 1); } else pw.style.opacity = '0';
     ui.meter('charge', ch.k); ui.meter('smile', Math.max(gest.smile, forceSmile > 0 ? 1 : 0)); ui.on('charge', ch.k > 0.02);
   }

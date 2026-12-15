@@ -19,11 +19,12 @@ Every effect is triggered live by what you do in front of the webcam. Nothing is
 | 🫶 Heart hands | Hold it: the heart beats and fills with stars. After four beats: slow-motion petal burst, floating lanterns, a heart in the sky, then the message |
 | ☝️ Point with one finger | Draw with light |
 | 🌸 Hold up your open hand with your forearm in view | You're holding a bouquet of lilies made of glowing points and lines; they bloom, sway and turn in 3D and stay in your hand when you close it |
+| 👌 Hold an OK sign (thumb and index touching, other fingers up) | A rose forms between your fingers, made entirely of the words "I love you" in 60+ languages. The words fly in from all over the screen, the petals open and the rose turns in 3D. Let go and the words drift away. |
 | 🤍 Sign "I miss you" (ASL: index finger touches your chin, then pulls away) | Fireworks reply with a message |
 
 The two sky messages can be changed on the start screen or with `?msg=...&reply=...` in the URL.
 
-No webcam? Use **Try with mouse & keyboard**: drag circles to charge, then `C` clap, `S` snap, `W` wave, `M` smile, `J` heart, hold `K` for the heartbeat, `N` for the finale, hold `P` to draw, `I` for the sign, `L` for the lilies, `Space` to fire.
+No webcam? Use **Try with mouse & keyboard**: drag circles to charge, then `C` clap, `S` snap, `W` wave, `M` smile, `J` heart, hold `K` for the heartbeat, `N` for the finale, hold `P` to draw, `I` for the sign, `L` for the lilies, `O` for the rose, `Space` to fire.
 
 Your room is removed by default, so only you show against a night sky (body segmentation runs every frame). Press `B` or the Background button to bring the room back.
 
