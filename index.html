@@ -7,7 +7,7 @@
 <meta name="description" content="Real-time visual effects driven by your hands, face and voice. Charge an energy ball, clap, snap, wave and smile in front of your webcam." />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='34' fill='%235fe1ff'/><circle cx='50' cy='50' r='16' fill='white'/></svg>" />
 </head>
-<body>
+<body class="intro">
 <div id="app">
   <canvas id="gl" role="img" aria-label="Live camera view with gesture effects"></canvas>
   <canvas id="dbg" aria-hidden="true"></canvas>
@@ -15,7 +15,7 @@
   <aside id="panel" class="glass">
     <div class="ph"><span class="dot"></span>Gestures</div>
     <ul id="gestures"></ul>
-    <div class="keys">Keys: <b>B</b> background · <b>H</b> hide UI · <b>D</b> skeleton · <b>F</b> fullscreen · <b>R</b> reset</div>
+    <div class="keys">Keys: <b>G</b> liquid · <b>B</b> background · <b>H</b> hide UI · <b>D</b> skeleton · <b>F</b> fullscreen · <b>R</b> reset</div>
   </aside>
 
   <div id="status" class="glass">
@@ -25,6 +25,7 @@
   <div id="bar">
     <label class="glass q4k" title="Render and record at 3840 px wide (needs a strong GPU)"><input type="checkbox" id="rec4k" /> 4K</label>
     <button id="recBtn" class="glass"><span class="rec"></span><span id="recTxt">Record</span></button>
+    <button id="fluidBtn" class="glass">Liquid light: on</button>
     <button id="bgBtn" class="glass">Background: removed</button>
     <button id="dbgBtn" class="glass">Skeleton</button>
     <button id="hideBtn" class="glass">Hide UI</button>
@@ -38,6 +39,7 @@
     <div class="introL">
       <div class="kick">Real-time gesture FX · WebGL · MediaPipe</div>
       <h1>Energy<br /><span>Blast</span></h1>
+      <div id="forName" class="forName" hidden></div>
       <p>Your hands, face and voice drive everything on screen. Nothing is pre-recorded.</p>
       <div class="grid">
         <div><b>⚡ Charge</b>Make a fist and twist your wrist back and forth. Open your hand to fire.</div>
@@ -49,8 +51,10 @@
         <div><b>☝️ Point</b>Draw with light using one finger.</div>
         <div><b>🤍 "I miss you"</b>ASL sign: index finger from your chin.</div>
         <div><b>🌸 Lily bouquet</b>Hold your open hand still, forearm in view.</div>
+        <div><b>🌊 Liquid light</b>Move your fingers fast: they stir a real fluid simulation.</div>
         <div><b>🌹 Language of love</b>Hold an OK sign: a rose made of "I love you" in 60+ languages.</div>
       </div>
+      <div class="hint">↳ The liquid behind this page is a live fluid simulation. Touch it.</div>
     </div>
     <div class="introR glass">
       <button id="startBtn" class="primary">Start camera</button>

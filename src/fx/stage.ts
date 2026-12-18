@@ -8,6 +8,7 @@ import { makeAtlas } from './atlas';
 import { HeartGlow } from './heart';
 import { Lily } from './lily';
 import { LoveRose } from './loverose';
+import { Fluid } from './fluid';
 import type { Tracker } from '../input/tracker';
 
 const NOISE = /* glsl */ `
@@ -235,6 +236,7 @@ export class Stage {
   bolts: THREE.LineSegments; boltPos: Float32Array;
   face: FaceSprites;
   lily = new Lily(); rose = new LoveRose(); heart = new HeartGlow();
+  fluid: Fluid;
   W = 1; H = 1; dpr = 1;
   private waveI = 0; private lastWave = -10;
   time = 0; lost = false; onContextLost: (() => void) | null = null;
@@ -248,6 +250,8 @@ export class Stage {
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; this.onContextLost?.(); });
     canvas.addEventListener('webglcontextrestored', () => location.reload());
     this.atlas = makeAtlas();
+    // liquid light sits just above the camera image so every particle and the bloom pass layer over it
+    this.fluid = new Fluid(this.renderer);
     this.maskTex = new THREE.CanvasTexture(tracker.maskCanvas);
 
     // video plane (clip-space quad)
@@ -260,6 +264,7 @@ export class Stage {
       },
     });
     const vq = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.vMat); vq.frustumCulled = false; vq.renderOrder = -10; this.scene.add(vq);
+    this.fluid.mesh.renderOrder = -5; this.scene.add(this.fluid.mesh);
 
     this.ballMat = new THREE.ShaderMaterial({ vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`, fragmentShader: ballFrag, transparent: true, depthTest: false, blending: THREE.AdditiveBlending, uniforms: { uTime: { value: 0 }, uCharge: { value: 0 }, uVis: { value: 0 } } });
     this.ball = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.ballMat); this.ball.renderOrder = 5; this.ball.visible = false; this.scene.add(this.ball);
@@ -293,6 +298,7 @@ export class Stage {
     this.bloom.resolution.set(this.W * this.dpr / 3, this.H * this.dpr / 3);
     Object.assign(this.cam, { left: 0, right: this.W, top: 0, bottom: -this.H }); this.cam.updateProjectionMatrix();
     this.tracker.W = this.W; this.tracker.H = this.H;
+    this.fluid.resize(this.W, this.H);
     this.vMat.uniforms.uRes.value.set(this.W, this.H);
     this.shock.uniforms.uAspect.value = this.W / this.H; this.light.uniforms.uAspect.value = this.W / this.H;
   }
@@ -340,6 +346,7 @@ export class Stage {
     this.flash = Math.max(0, this.flash - dt * 1.8); this.ca = Math.max(0, this.ca - dt * 1.5);
     this.final.uniforms.uFlash.value = this.flash * this.soft; this.final.uniforms.uCA.value = this.ca * this.soft; this.final.uniforms.uTime.value = this.time;
     if (this.shake > 0) { this.cam.position.set((Math.random() - .5) * this.shake * this.soft * 0.6, (Math.random() - .5) * this.shake * this.soft * 0.6, 0); this.shake = Math.max(0, this.shake - dt * 40); } else this.cam.position.set(0, 0, 0);
+    this.fluid.step(dt);
     this.composer.render(dt);
   }
 }

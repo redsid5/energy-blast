@@ -24,6 +24,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const qs = new URLSearchParams(location.search);
 let MSG1 = qs.get('msg') || 'I like you, idiot';
 let MSG2 = qs.get('reply') || 'Love you too';
+{ const forWho = (qs.get('for') || '').trim().slice(0, 40); const el = document.getElementById('forName')!; if (forWho) { el.textContent = `made for ${forWho}`; el.hidden = false; document.title = `Energy Blast · for ${forWho}`; } }
 
 const tracker = new Tracker();
 const audio = new Audio();
@@ -60,6 +61,7 @@ function onEvent(e: GEvent) {
       stage.shockwave(e.x, e.y, 0.7 + e.k * 0.5); stage.shake = 10 + e.k * 6; stage.ca = 0.6; audio.clap();
       sparks(e.x, e.y, 170, ['#ffd36b', '#fff3c4', '#ffffff', '#ff9a3c'], Math.min(W, H) * 0.45, 1.2, 200, 2.3, 3);
       stage.glow.emit({ x: e.x, y: e.y, life: 0.3, size: 220, color: [1.8, 1.5, 1.1, 1] });
+      fluidBurst(e.x, e.y, 900 + e.k * 600, [0.1, 0.13, 0.08]);
       ui.hit('clap', claps.length > 1 ? `×${claps.length}` : '');
       if (claps.length >= 3) { toast('CLAP ×3 · SKY SHOTS!', '#ffd36b'); fw.volley(4, 0.22); claps = []; } else toast(claps.length === 2 ? 'CLAP ×2' : 'CLAP', '#ffd36b');
       break;
@@ -71,6 +73,7 @@ function onEvent(e: GEvent) {
       sprites(e.x, e.y, 12, A.FLOWER, 400, { life: 3.6, g: 180, size: [26, 44] });
       sprites(e.x, e.y, 30, A.PETAL, 360, { life: 4, g: 110, size: [16, 24] });
       roseRain = 6; petalRain = 8; ui.hit('snap'); toast('SNAP', '#ff8ac2');
+      fluidBurst(e.x, e.y, 700, [0.92, 0.95, 0.88]);
       break;
     }
     case 'wave': {
@@ -125,6 +128,7 @@ function blast() {
   ch.k = 0; ch.full = 0; ch.beam = 1; ch.hinted = false; ch.twists = 0; ch.bx = x; ch.by = y; audio.humStop(); audio.beam(); audio.boom(true);
   stage.flash = 0.3; stage.ca = 1.0; stage.shake = 22; stage.shockwave(x, y, 1.6); setTimeout(() => stage.shockwave(x, y, 1.0), 180);
   toast('HAAAA!', '#9ff3ff'); ui.hit('charge');
+  fluidBurst(x, y, 2400, [0.52, 0.55, 0.6, 0.5]);
   sparks(x, y, 360, ['#ffffff', '#9ff3ff', '#5fe1ff', '#3d7bff'], Math.max(W, H) * 0.6, 1.5, 60, 1.8, 0);
   sprites(x, y, 110, [...A.FLOWER, ...A.PETAL, ...A.ROSE], Math.max(W, H) * 0.55, { life: 5, g: 240, size: [22, 52], up: 160 });
   // flower spiral: golden-angle (phyllotaxis) bloom expanding from the blast
@@ -243,6 +247,41 @@ function updateAmbient(dt: number) {
   // sky rockets now and then, anywhere in the sky
   rocketT -= dt;
   if (rocketT <= 0 && stage.bgOff > 0.5 && nightHold <= 0 && finaleT <= 0) { rocketT = rnd(4, 9); const n = Math.random() < 0.3 ? 2 : 1; for (let i = 0; i < n; i++) setTimeout(() => fw.launch(W * rnd(0.08, 0.92), H * rnd(0.08, 0.32)), i * 350); }
+}
+
+// ---------- liquid light: every fingertip stirs a GPU fluid simulation ----------
+const TIPS = [4, 8, 12, 16, 20];
+const tipPrev: (Pt | null)[][] = [[], []];
+let stirredAt = 0, fluidHue = 0.55, mousePrev: { x: number; y: number } | null = null;
+const hsl = (h: number, l = 0.55): [number, number, number] => { const c = new THREE.Color().setHSL(((h % 1) + 1) % 1, 1, l); return [c.r, c.g, c.b]; };
+// push a screen-space movement (px over dt) into the fluid as velocity + glowing dye
+function stir(x: number, y: number, vx: number, vy: number, hue: number, k = 1) {
+  const W = stage.W, H = stage.H, grid = 128 / Math.min(W, H); // px/s -> fluid grid cells/s
+  const c = hsl(hue), g = 0.13 * k;
+  stage.fluid.splat(x / W, 1 - y / H, vx * grid * 1.4, -vy * grid * 1.4, [c[0] * g, c[1] * g, c[2] * g]);
+  if (started) stirredAt = performance.now();
+}
+function updateFluid(dt: number) {
+  const fl = stage.fluid; if (!fl.enabled) { tipPrev[0] = []; tipPrev[1] = []; mousePrev = null; return; }
+  fluidHue += dt * 0.06;
+  tracker.view.forEach((h, hi) => {
+    const s = handSize(h.pts), min = s * 1.4; // ignore tracking jitter: only real motion stirs
+    TIPS.forEach((t, ti) => {
+      const p = h.pts[t], q = tipPrev[hi][ti];
+      if (q) { const vx = (p.x - q.x) / dt, vy = (p.y - q.y) / dt, sp = Math.hypot(vx, vy); if (sp > min && sp < s * 60) stir(p.x, p.y, vx, vy, fluidHue + hi * 0.33 + ti * 0.04, Math.min(1.6, sp / (s * 8))); }
+      tipPrev[hi][ti] = { x: p.x, y: p.y, z: 0 };
+    });
+  });
+  for (let hi = tracker.view.length; hi < 2; hi++) tipPrev[hi] = [];
+  ui.on('fluid', performance.now() - stirredAt < 250);
+  if (demo && mouse.down) {
+    if (mousePrev) { const vx = (mouse.x - mousePrev.x) / dt, vy = (mouse.y - mousePrev.y) / dt; if (Math.hypot(vx, vy) > 40) stir(mouse.x, mouse.y, vx, vy, fluidHue, 1.4); }
+    mousePrev = { x: mouse.x, y: mouse.y };
+  } else mousePrev = null;
+}
+// gesture shockwaves through the liquid
+function fluidBurst(x: number, y: number, strength: number, hues: number[]) {
+  stage.fluid.burst(x / stage.W, 1 - y / stage.H, strength, hues.map(h => hsl(h).map(v => v * 0.5) as [number, number, number]));
 }
 
 // ---------- lily bouquet: show your open hand (forearm in view) and you're holding lilies ----------
@@ -439,6 +478,7 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyB') toggleBg();
   else if (e.code === 'KeyF') { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())?.catch(() => toast('Fullscreen not allowed here', '#ffd36b')); }
   else if (e.code === 'KeyR') reset();
+  else if (e.code === 'KeyG') toggleFluid();
   else if (!started) return;
   else if (e.code === 'Space') { e.preventDefault(); if (ch.beam <= 0) { ch.k = 1; ch.vis = 1; ch.x = m.x || stage.W / 2; ch.y = m.y || stage.H / 2; ch.r = 50; blast(); } }
   else if (e.code === 'KeyC') onEvent({ type: 'clap', x: m.x, y: m.y, k: 1, audio: false });
@@ -456,13 +496,13 @@ addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY;
 addEventListener('pointerdown', e => { if ((e.target as HTMLElement).closest('button,input,summary,#intro')) return; mouse.down = true; mouse.x = e.clientX; mouse.y = e.clientY; audio.ensure(); });
 addEventListener('pointerup', () => { mouse.down = false; if (demo && ch.k >= 1 && ch.beam <= 0) blast(); });
 
-function reset() { stage.glow.clear(); stage.sprites.clear(); fw.shells = []; fw.fountains = []; Object.assign(fx, { nightT: 0, pinkT: 0 }); nightHold = 0; roseRain = petalRain = 0; ch.k = 0; ch.full = 0; ch.beam = 0; audio.humStop(); }
+function reset() { stage.glow.clear(); stage.sprites.clear(); fw.shells = []; fw.fountains = []; Object.assign(fx, { nightT: 0, pinkT: 0 }); nightHold = 0; roseRain = petalRain = 0; stage.fluid.clear(); ch.k = 0; ch.full = 0; ch.beam = 0; audio.humStop(); }
 
 // ---------- boot ----------
 async function start(cam: boolean) {
   audio.ensure(); demo = !cam; started = true;
   MSG1 = ($('m1') as HTMLInputElement).value.trim() || MSG1; MSG2 = ($('m2') as HTMLInputElement).value.trim() || MSG2;
-  $('intro').classList.add('hide');
+  const intro = $('intro'); intro.classList.add('leaving'); document.body.classList.remove('intro'); setTimeout(() => intro.classList.add('hide'), 750);
   if (cam) {
     try { await tracker.start(); } catch { demo = true; toast('Camera blocked — mouse & keys mode', '#ffd36b'); }
     if (tracker.camOn && tracker.failed.includes('hands')) { demo = true; toast('Hand tracking could not load — check your connection', '#ffd36b'); }
@@ -477,6 +517,13 @@ $('dbgBtn').onclick = () => { showDbg = !showDbg; };
 $('bgBtn').onclick = () => toggleBg();
 function toggleBg() { stage.bgOffT = stage.bgOffT > 0.5 ? 0 : 1; tracker.bgRemove = stage.bgOffT > 0.5; $('bgBtn').textContent = stage.bgOffT > 0.5 ? 'Background: removed' : 'Background: room'; }
 $('hideBtn').onclick = () => document.body.classList.toggle('clean');
+$('fluidBtn').onclick = () => toggleFluid();
+function toggleFluid() {
+  if (!stage.fluid.supported) { toast('Liquid light needs WebGL 2 float textures', '#ffd36b'); return; }
+  stage.fluid.enabled = !stage.fluid.enabled; syncFluidBtn(); ui.hit('fluid', stage.fluid.enabled ? 'on' : 'off');
+}
+function syncFluidBtn() { $('fluidBtn').textContent = !stage.fluid.supported ? 'Liquid light: n/a' : `Liquid light: ${stage.fluid.enabled ? 'on' : 'off'}`; }
+syncFluidBtn();
 $('recBtn').onclick = () => { const err = rec.toggle(stage, ($('rec4k') as HTMLInputElement).checked); if (err) toast(err, '#ffd36b'); };
 tracker.onCameraLost = () => { demo = true; ui.setDemo(true); toast('Camera disconnected — mouse & keys mode', '#ffd36b'); };
 stage.onContextLost = () => { $('toast').textContent = ''; toast('Graphics reset — reloading…', '#ffd36b'); };
@@ -492,15 +539,33 @@ function adapt(dt: number) {
   if (slowS >= 2 && stage.quality > 0.5) { stage.quality = Math.max(0.5, stage.quality - 0.15); stage.resize(); slowS = 0; }
   else if (fastS >= 6 && stage.quality < 1) { stage.quality = Math.min(1, stage.quality + 0.1); stage.resize(); fastS = 0; }
 }
+// The opening page floats over the live fluid: it breathes on its own and follows your cursor or finger.
+let introT = 0, introPrev: { x: number; y: number } | null = null;
+function updateIntroFluid(dt: number) {
+  if (!stage.fluid.enabled) return;
+  introT += dt; const W = stage.W, H = stage.H, cx = W * 0.5, cy = H * 0.5;
+  for (let i = 0; i < 2; i++) {
+    const a = introT * 0.55 + i * Math.PI, r = Math.min(W, H) * (0.28 + 0.06 * Math.sin(introT * 0.7 + i));
+    const x = cx + Math.cos(a) * r * 1.4, y = cy + Math.sin(a * 1.3) * r * 0.7;
+    const vx = -Math.sin(a) * r * 1.2, vy = Math.cos(a * 1.3) * r * 0.9;
+    stir(x, y, vx, vy, introT * 0.05 + i * 0.45 + 0.5, 0.2);
+  }
+  if (mouse.x || mouse.y) {
+    if (introPrev) { const vx = (mouse.x - introPrev.x) / dt, vy = (mouse.y - introPrev.y) / dt; if (Math.hypot(vx, vy) > 30) stir(mouse.x, mouse.y, vx, vy, introT * 0.08, 1.1); }
+    introPrev = { x: mouse.x, y: mouse.y };
+  }
+}
+
 function frame(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   fw.W = stage.W; fw.H = stage.H;
+  if (!started) updateIntroFluid(dt);
   if (started) {
     const onset = audio.poll();
     tracker.smooth(dt);
     gest.update(tracker.freshHands(), tracker.freshFace(), onset, now, stage.W, stage.H);
     for (const e of gest.events) onEvent(e);
-    updateCharge(dt, now); updateFace(dt); updateDraw(dt); updateAmbient(dt); updateLook(dt); updateLily(dt); updateRose(dt); updateHeart(dt); updateFinale(dt);
+    updateCharge(dt, now); updateFace(dt); updateDraw(dt); updateAmbient(dt); updateLook(dt); updateFluid(dt); updateLily(dt); updateRose(dt); updateHeart(dt); updateFinale(dt);
     const pw = $('power'); if (ch.k > 0.02 && ch.vis > 0.3 && ch.beam <= 0) { pw.style.opacity = '1'; pw.style.transform = `translate(${ch.x}px, ${ch.y - ch.r * 2.2 - 30}px) translate(-50%, -50%) scale(${1 + ch.k * 0.25})`; pw.textContent = `POWER ${Math.floor(ch.k * 9001).toLocaleString()}${ch.k >= 1 ? '!!' : ''}`; pw.classList.toggle('max', ch.k >= 1); } else pw.style.opacity = '0';
     ui.meter('charge', ch.k); ui.meter('smile', Math.max(gest.smile, forceSmile > 0 ? 1 : 0)); ui.on('charge', ch.k > 0.02);
   }
@@ -514,4 +579,4 @@ function frame(now: number) {
 requestAnimationFrame(frame);
 
 // test / automation hook
-(window as any).__eb = { tracker, gest, stage, ch, fx, onEvent, blast, start, finale, hm, audio, finT: () => finaleT, get started() { return started; } };
+(window as any).__eb = { fluid: stage.fluid, tracker, gest, stage, ch, fx, onEvent, blast, start, finale, hm, audio, finT: () => finaleT, get started() { return started; } };
