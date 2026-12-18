@@ -167,7 +167,7 @@ function updateCharge(dt: number, now: number) {
   if (owned) { /* another moment is playing */ }
   else if (gest.fist) { c = gest.fist; sep = gest.fist.size * 2.8; }
   else if (gest.pair) { c = gest.pair; sep = gest.pair.sep; }
-  else if (mouse.down && demo) { c = mouse; sep = 220; }
+  else if (mouse.down && (demo || tour.on)) { c = mouse; sep = 220; }
   if (c) {
     if (ch.vis < 0.05) { ch.x = c.x; ch.y = c.y; }
     ch.x += (c.x - ch.x) * 0.45; ch.y += (c.y - ch.y) * 0.45; ch.vis += (1 - ch.vis) * 0.12;
@@ -239,7 +239,7 @@ function updateFace(dt: number) {
 
 // ---------- light painting ----------
 function updateDraw(dt: number) {
-  const p = gest.draw ?? (demo && keys.has('KeyP') ? mouse : null);
+  const p = gest.draw ?? ((demo || tour.on) && keys.has('KeyP') ? mouse : null);
   if (p) {
     hue = (hue + dt * 0.25) % 1;
     const jump = lastDraw ? dist(lastDraw, p) > Math.min(stage.W, stage.H) * 0.25 : false;
@@ -469,6 +469,81 @@ function updateLook(dt: number) {
   }
 }
 
+
+// ---------- guided tour: press one button, sit back, and watch every feature play on its own ----------
+// Each step drives the same code paths a real hand would (pointer, keys, gesture events),
+// waits until the stage is free, and narrates itself in a caption. Nothing is faked or pre-rendered.
+type Step = { title: string; line: string; dur: number; enter?: () => void; tick?: (t: number, dt: number) => void; exit?: () => void };
+const C = () => ({ x: stage.W / 2, y: stage.H * 0.44, R: Math.min(stage.W, stage.H) });
+const at = (x: number, y: number) => { mouse.x = x; mouse.y = y; };
+const STEPS: Step[] = [
+  { title: 'Liquid light', line: 'Your fingertips stir a real fluid simulation running on the graphics card.', dur: 6,
+    tick: (t, dt) => { const { x, y, R } = C(), a = t * 2.1, px = x + Math.sin(a) * R * 0.42, py = y + Math.sin(a * 2) * R * 0.16;
+      const vx = Math.cos(a) * R * 0.42 * 2.1, vy = Math.cos(a * 2) * R * 0.16 * 4.2; stir(px, py, vx, vy, fluidHue + t * 0.05, 1.6); fluidHue += dt * 0.05; } },
+  { title: 'Draw with light', line: 'Point one finger and paint the air. (Here it draws a heart.)', dur: 5.5,
+    enter: () => keys.add('KeyP'), exit: () => keys.delete('KeyP'),
+    tick: t => { const { x, y, R } = C(), u = Math.min(1, t / 4.2) * Math.PI * 2, [hx, hy] = heartXY(u); at(x + hx * R * 0.2, y - R * 0.05 + hy * R * 0.2); if (t > 4.3) keys.delete('KeyP'); } },
+  { title: 'Clap', line: 'Clap your hands: a shockwave and a burst of sparks.', dur: 3.2, enter: () => { const { x, y } = C(); onEvent({ type: 'clap', x, y, k: 1, audio: false }); } },
+  { title: 'Clap ×3', line: 'Three claps in a row launch sky shots.', dur: 5,
+    tick: (t) => { const { x, y } = C(); for (const k of [0, 1, 2]) if (t >= k * 1.0 && !tour.fired.has(k)) { tour.fired.add(k); onEvent({ type: 'clap', x: x + (k - 1) * 60, y, k: 1, audio: false }); } } },
+  { title: 'Snap', line: 'Snap your fingers: a pink wave and falling roses.', dur: 4, enter: () => { const { x, y } = C(); onEvent({ type: 'snap', x, y: y - 40, audio: false }); } },
+  { title: 'Wave', line: 'Wave hello and rockets launch from your hand.', dur: 4, enter: () => { const { x, y } = C(); onEvent({ type: 'wave', x: x + 120, y: y + 60 }); } },
+  { title: 'Energy charge', line: 'Make a fist and twist: power builds… then open your hand to fire.', dur: 15.5,
+    enter: () => { mouse.down = true; },
+    tick: t => { const { x, y, R } = C(); if (ch.beam <= 0 && t < 5.2) { const a = t * 7; at(x + Math.cos(a) * R * 0.08, y + Math.sin(a) * R * 0.08); }
+      if (t >= 5.2 && mouse.down) { mouse.down = false; if (ch.beam <= 0) { ch.k = 1; ch.x = x; ch.y = y; blast(); } } },
+    exit: () => { mouse.down = false; } },
+  { title: 'Lily bouquet', line: 'Hold your open hand still and you are holding lilies.', dur: 6.5,
+    enter: () => { const { x, y } = C(); at(x, y + 30); lily.demo = true; stage.lily.open = 0; audio.chime(); ui.hit('lily'); }, exit: () => { lily.demo = false; } },
+  { title: 'Language of love', line: 'An OK sign grows a rose made of “I love you” in 60+ languages.', dur: 8,
+    enter: () => { const { x, y } = C(); at(x, y + 50); rose.demo = true; },
+    exit: () => { rose.demo = false; if (rose.on) { rose.on = false; stage.rose.release(); } } },
+  { title: '“I miss you”', line: 'Sign it (index finger from your chin) and the sky answers.', dur: 10, enter: () => { const { x, y } = C(); onEvent({ type: 'miss', x, y }); } },
+  { title: 'Heart hands', line: 'Hold a heart with both hands: it beats, fills with stars… then the finale.', dur: 17,
+    enter: () => { const { x, y } = C(); at(x, y); keys.add('KeyK'); },
+    tick: () => { if (finaleT > 0) keys.delete('KeyK'); }, exit: () => keys.delete('KeyK') },
+];
+const tour = { on: false, i: -1, t: 0, waiting: false, fired: new Set<number>() };
+function showCaption(i: number) {
+  const s = STEPS[i]; $('tourNum').textContent = `${String(i + 1).padStart(2, '0')} / ${STEPS.length}`;
+  $('tourTitle').textContent = s.title; $('tourLine').textContent = s.line;
+  const card = $('tourCard'); card.classList.remove('swap'); void card.offsetWidth; card.classList.add('swap');
+}
+function startTour() {
+  if (tour.on) return;
+  reset(); tour.on = true; tour.i = -1; tour.t = 0; tour.waiting = false;
+  document.body.classList.add('touring', 'clean'); $('tourBarBtn').textContent = 'Stop tour';
+  nextStep();
+}
+function nextStep() {
+  STEPS[tour.i]?.exit?.();
+  tour.i++; tour.t = 0; tour.fired.clear();
+  if (tour.i >= STEPS.length) { endTour(); return; }
+  tour.waiting = true; // starts as soon as the stage is free
+}
+function updateTour(dt: number) {
+  if (!tour.on) return;
+  const s = STEPS[tour.i];
+  if (tour.waiting) {
+    if (stageBusy() && tour.t < 6) { tour.t += dt; return; }
+    tour.waiting = false; tour.t = 0; showCaption(tour.i); s.enter?.();
+  }
+  tour.t += dt; s.tick?.(tour.t, dt);
+  ($('tourBar') as HTMLElement).style.width = `${Math.min(100, ((tour.i + Math.min(1, tour.t / s.dur)) / STEPS.length) * 100)}%`;
+  if (tour.t >= s.dur) nextStep();
+}
+function endTour() {
+  tour.on = false; $('tourNum').textContent = ''; $('tourTitle').textContent = 'Your turn.';
+  $('tourLine').textContent = 'Press Start camera and do it all with your own hands.';
+  ($('tourBar') as HTMLElement).style.width = '100%';
+  setTimeout(() => { if (!tour.on) { document.body.classList.remove('touring', 'clean'); $('tourBarBtn').textContent = '▶ Tour'; } }, 4500);
+}
+function stopTour() {
+  if (!tour.on) return;
+  STEPS[tour.i]?.exit?.(); tour.on = false; keys.delete('KeyP'); keys.delete('KeyK'); mouse.down = false;
+  document.body.classList.remove('touring', 'clean'); $('tourBarBtn').textContent = '▶ Tour';
+}
+
 // ---------- debug skeleton ----------
 const dbg = $('dbg') as HTMLCanvasElement, dg = dbg.getContext('2d')!;
 let showDbg = false;
@@ -487,6 +562,7 @@ function drawDebug() {
 // ---------- input ----------
 const keys = new Set<string>();
 addEventListener('keydown', e => {
+  if (tour.on && e.code === 'Escape') { stopTour(); return; }
   if ((e.target as HTMLElement).tagName === 'INPUT') return;
   keys.add(e.code); const m = mouse.down || demo ? mouse : { x: stage.W / 2, y: stage.H / 2 };
   if (e.code === 'KeyH') document.body.classList.toggle('clean');
@@ -529,6 +605,9 @@ async function start(cam: boolean) {
 }
 $('startBtn').onclick = () => start(true);
 $('demoBtn').onclick = () => start(false);
+$('tourBtn').onclick = async () => { if (!started) await start(false); startTour(); };
+$('tourBarBtn').onclick = () => (tour.on ? stopTour() : startTour());
+$('tourStop').onclick = () => stopTour();
 $('dbgBtn').onclick = () => { showDbg = !showDbg; };
 $('bgBtn').onclick = () => toggleBg();
 function toggleBg() { stage.bgOffT = stage.bgOffT > 0.5 ? 0 : 1; tracker.bgRemove = stage.bgOffT > 0.5; $('bgBtn').textContent = stage.bgOffT > 0.5 ? 'Background: removed' : 'Background: room'; }
@@ -581,7 +660,7 @@ function frame(now: number) {
     tracker.smooth(dt);
     gest.update(tracker.freshHands(), tracker.freshFace(), onset, now, stage.W, stage.H);
     for (const e of gest.events) onEvent(e);
-    updateCharge(dt, now); updateFace(dt); updateDraw(dt); updateAmbient(dt); updateLook(dt); updateFluid(dt); updateLily(dt); updateRose(dt); updateHeart(dt); updateFinale(dt);
+    updateCharge(dt, now); updateFace(dt); updateDraw(dt); updateAmbient(dt); updateLook(dt); updateFluid(dt); updateLily(dt); updateRose(dt); updateHeart(dt); updateFinale(dt); updateTour(dt);
     const pw = $('power'); if (ch.k > 0.02 && ch.vis > 0.3 && ch.beam <= 0) { pw.style.opacity = '1'; pw.style.transform = `translate(${ch.x}px, ${ch.y - ch.r * 2.2 - 30}px) translate(-50%, -50%) scale(${1 + ch.k * 0.25})`; pw.textContent = `POWER ${Math.floor(ch.k * 9001).toLocaleString()}${ch.k >= 1 ? '!!' : ''}`; pw.classList.toggle('max', ch.k >= 1); } else pw.style.opacity = '0';
     ui.meter('charge', ch.k); ui.meter('smile', Math.max(gest.smile, forceSmile > 0 ? 1 : 0)); ui.on('charge', ch.k > 0.02);
   }
@@ -595,4 +674,4 @@ function frame(now: number) {
 requestAnimationFrame(frame);
 
 // test / automation hook
-(window as any).__eb = { fluid: stage.fluid, tracker, gest, stage, ch, fx, onEvent, blast, start, finale, hm, audio, finT: () => finaleT, get started() { return started; } };
+(window as any).__eb = { tour, fluid: stage.fluid, tracker, gest, stage, ch, fx, onEvent, blast, start, finale, hm, audio, finT: () => finaleT, get started() { return started; } };
