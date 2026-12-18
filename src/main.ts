@@ -24,7 +24,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const qs = new URLSearchParams(location.search);
 let MSG1 = qs.get('msg') || 'I like you, idiot';
 let MSG2 = qs.get('reply') || 'Love you too';
-{ const forWho = (qs.get('for') || '').trim().slice(0, 40); const el = document.getElementById('forName')!; if (forWho) { el.textContent = `made for ${forWho}`; el.hidden = false; document.title = `Energy Blast · for ${forWho}`; } }
+{ const forWho = (qs.get('for') || '').trim().slice(0, 40); const el = document.getElementById('forName')!; el.textContent = `made for ${forWho || 'my crush'}`; el.hidden = false; if (forWho) document.title = `Energy Blast · for ${forWho}`; }
 
 const tracker = new Tracker();
 const audio = new Audio();
