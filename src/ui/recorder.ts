@@ -6,8 +6,14 @@ import type { Stage } from '../fx/stage';
 export class Recorder {
   private mr: MediaRecorder | null = null; private chunks: Blob[] = []; private stage: Stage | null = null;
   constructor(private canvas: HTMLCanvasElement, private audio: Audio) {}
-  toggle(stage: Stage, uhd: boolean) { this.mr ? this.stop() : this.start(stage, uhd); }
-  start(stage: Stage, uhd: boolean) {
+  // Returns an error message for the UI if recording can't start in this browser.
+  toggle(stage: Stage, uhd: boolean): string | null {
+    if (this.mr) { this.stop(); return null; }
+    if (typeof MediaRecorder === 'undefined' || !this.canvas.captureStream) return 'Recording is not supported in this browser';
+    try { this.start(stage, uhd); return null; }
+    catch (e) { console.warn(e); this.mr = null; stage.setRecordWidth(0); return 'Could not start recording'; }
+  }
+  private start(stage: Stage, uhd: boolean) {
     this.audio.ensure(); this.stage = stage;
     if (uhd) stage.setRecordWidth(3840);
     const tracks = [...this.canvas.captureStream(uhd ? 30 : 60).getVideoTracks()];
@@ -26,7 +32,7 @@ export class Recorder {
     document.getElementById('recBtn')!.classList.add('on'); document.getElementById('recTxt')!.textContent = uhd ? 'Stop 4K' : 'Stop';
   }
   stop() {
-    this.mr?.stop(); this.mr = null; this.stage?.setRecordWidth(0);
+    if (this.mr?.state !== 'inactive') this.mr?.stop(); this.mr = null; this.stage?.setRecordWidth(0);
     document.getElementById('recBtn')!.classList.remove('on'); document.getElementById('recTxt')!.textContent = 'Record';
   }
 }

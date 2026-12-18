@@ -25,7 +25,7 @@ export class Gestures {
   draw: Pt | null = null;
   heart: { x: number; y: number; r: number } | null = null; private heartSeenT = 0;
   onsets: { t: number; f: number; peak: number; as: string }[] = []; // debug log for tuning
-  private lastHandsT = 0; private lastHandPos = { x: 0, y: 0 };
+  private lastHandsT = -Infinity; private lastHandPos = { x: 0, y: 0 };
   pair: { x: number; y: number; sep: number; size: number } | null = null;
   fist: { x: number; y: number; size: number } | null = null;
   faceBox: { cx: number; cy: number; w: number; top: Pt[]; cheeks: Pt[]; chin: Pt } | null = null;
@@ -33,9 +33,9 @@ export class Gestures {
   private cool: Record<string, number> = {};
   // clap
   private two: { t: number; d: number; x: number; y: number }[] = [];
-  private lastNear = { t: 0, x: 0, y: 0 }; private clapLatch = false;
+  private lastNear = { t: -Infinity, x: 0, y: 0 }; private clapLatch = false; // -Infinity: nothing has happened yet, even at time 0
   // snap
-  private pinchT = [0, 0]; private pinchOpenT = [0, 0];
+  private pinchT = [-Infinity, -Infinity]; private pinchOpenT = [-Infinity, -Infinity];
   // wave
   private waveHist: { t: number; x: number }[] = []; private waveSize = 100; private waveSeenT = 0; lastWaveT = 0;
   // smile
@@ -144,7 +144,7 @@ export class Gestures {
     // ---------- wave: fingertips swing side to side (the wrist barely moves when you wave) ----------
     const open = hs.filter(h => openCount(h) >= 3);
     if (open.length >= 1 && !this.pair && !this.heart) {
-      const h = open[0], p = palm(h), x = (h[8].x + h[12].x + h[16].x) / 3;
+      const h = open[0], x = (h[8].x + h[12].x + h[16].x) / 3;
       this.waveHist.push({ t: now, x }); this.waveSize = size(h); this.waveSeenT = now;
     }
     while (this.waveHist.length && now - this.waveHist[0].t > 1500) this.waveHist.shift();

@@ -235,16 +235,18 @@ export class Stage {
   bolts: THREE.LineSegments; boltPos: Float32Array;
   face: FaceSprites;
   lily = new Lily(); rose = new LoveRose(); heart = new HeartGlow();
-  moon: Moon;
   W = 1; H = 1; dpr = 1;
   private waveI = 0; private lastWave = -10;
-  time = 0;
+  time = 0; lost = false; onContextLost: (() => void) | null = null;
   flash = 0; ca = 0;
   shake = 0;
 
   constructor(canvas: HTMLCanvasElement, private tracker: Tracker) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     this.renderer.setClearColor(0x000000, 1);
+    // A lost GPU context (driver reset, sleep, too many tabs) would otherwise leave a frozen black canvas.
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; this.onContextLost?.(); });
+    canvas.addEventListener('webglcontextrestored', () => location.reload());
     this.atlas = makeAtlas();
     this.maskTex = new THREE.CanvasTexture(tracker.maskCanvas);
 
@@ -272,7 +274,6 @@ export class Stage {
     this.sprites = new Particles(9000, false, this.atlas); this.sprites.points.renderOrder = 8; this.scene.add(this.sprites.points);
     this.glow = new Particles(60000, true, null); this.glow.points.renderOrder = 9; this.scene.add(this.glow.points);
     this.face = new FaceSprites(this.atlas); this.face.points.renderOrder = 10; this.scene.add(this.face.points);
-    this.moon = new Moon(); // kept for API compatibility, not added to the scene
     this.scene.add(this.lily.group); this.scene.add(this.rose.group); this.scene.add(this.heart.group);
 
     const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 2 });
@@ -294,7 +295,6 @@ export class Stage {
     this.tracker.W = this.W; this.tracker.H = this.H;
     this.vMat.uniforms.uRes.value.set(this.W, this.H);
     this.shock.uniforms.uAspect.value = this.W / this.H; this.light.uniforms.uAspect.value = this.W / this.H;
-    this.moon.place(this.W, this.H);
   }
 
   // render the canvas at a fixed width (e.g. 3840 for 4K) while recording
@@ -321,6 +321,7 @@ export class Stage {
 
   bgOff = 0; bgOffT = 1;
   render(dt: number, fx: { aura: number; auraCol: THREE.Color; night: number; pink: number; warm: number }) {
+    if (this.lost) return;
     dt *= this.timeScale; this.time += dt;
     const tr = this.tracker, u = this.vMat.uniforms;
     if (tr.camOn && !this.videoTex) { this.videoTex = new THREE.VideoTexture(tr.video); this.videoTex.colorSpace = THREE.SRGBColorSpace; u.uVideo.value = this.videoTex; u.uHasVideo.value = 1; }
@@ -376,51 +377,5 @@ export class FaceSprites {
     const g = this.points.geometry; g.setDrawRange(0, this.count);
     (g.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true; (g.getAttribute('aD') as THREE.BufferAttribute).needsUpdate = true;
     (this.points.material as THREE.ShaderMaterial).uniforms.uDPR.value = dpr;
-  }
-}
-
-// ---------- the moon: mirrors your smile and waves back ----------
-export class Moon {
-  c = document.createElement('canvas'); g = this.c.getContext('2d')!; tex: THREE.CanvasTexture; mesh: THREE.Mesh;
-  smile = 0; smileT = 0; wave = 0; vis = 0; visT = 0.0; x = 0; y = 0; size = 150; private t = 0; private craters: number[][] = [];
-  constructor() {
-    this.c.width = this.c.height = 256;
-    for (let i = 0; i < 14; i++) this.craters.push([Math.random() * 180 + 38, Math.random() * 180 + 38, 6 + Math.random() * 18]);
-    this.tex = new THREE.CanvasTexture(this.c); this.tex.colorSpace = THREE.SRGBColorSpace;
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthTest: false, toneMapped: false, color: new THREE.Color(0.62, 0.6, 0.56) }));
-  }
-  place(W: number, H: number) { this.size = Math.max(110, Math.min(190, W * 0.11)); this.x = W - this.size * 0.85 - 30; this.y = this.size * 0.8 + 60; this.mesh.position.set(this.x, -this.y, 0); this.mesh.scale.set(this.size * 1.6, this.size * 1.6, 1); }
-  update(dt: number) {
-    this.t += dt; this.smile += (this.smileT - this.smile) * Math.min(1, dt * 6); this.vis += (this.visT - this.vis) * Math.min(1, dt * 2);
-    this.wave = Math.max(0, this.wave - dt);
-    (this.mesh.material as THREE.MeshBasicMaterial).opacity = this.vis * 0.85; this.mesh.visible = this.vis > 0.01;
-    if (!this.mesh.visible) return;
-    const g = this.g, s = 256, R = 78, cx = 128, cy = 128;
-    g.clearRect(0, 0, s, s);
-    const halo = g.createRadialGradient(cx, cy, R * .8, cx, cy, R * 1.6); halo.addColorStop(0, 'rgba(255,236,200,.12)'); halo.addColorStop(1, 'rgba(255,236,200,0)'); g.fillStyle = halo; g.fillRect(0, 0, s, s);
-    const body = g.createRadialGradient(cx - 22, cy - 26, 8, cx, cy, R); body.addColorStop(0, '#d9cfae'); body.addColorStop(.7, '#b8aa82'); body.addColorStop(1, '#8f8262');
-    g.fillStyle = body; g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fill();
-    g.save(); g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.clip();
-    for (const [x, y, r] of this.craters) { const cg = g.createRadialGradient(x - r * .3, y - r * .3, 1, x, y, r); cg.addColorStop(0, 'rgba(190,175,135,.55)'); cg.addColorStop(1, 'rgba(190,175,135,0)'); g.fillStyle = cg; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
-    g.restore();
-    // face
-    const sm = this.smile, blink = (this.t % 4) < 0.12;
-    g.strokeStyle = '#5b4a2e'; g.fillStyle = '#5b4a2e'; g.lineWidth = 5; g.lineCap = 'round';
-    for (const ex of [cx - 26, cx + 26]) {
-      if (sm > 0.5 || blink) { g.beginPath(); g.arc(ex, cy - 10 + (sm > .5 ? 4 : 0), 9, Math.PI * 1.15, Math.PI * 1.85); g.stroke(); }
-      else { g.beginPath(); g.ellipse(ex, cy - 10, 5.5, 8, 0, 0, Math.PI * 2); g.fill(); }
-    }
-    g.fillStyle = `rgba(255,120,150,${0.25 + sm * 0.45})`; for (const bx of [cx - 44, cx + 44]) { g.beginPath(); g.ellipse(bx, cy + 12, 12, 7, 0, 0, Math.PI * 2); g.fill(); }
-    g.beginPath(); const mw = 18 + sm * 10, curve = 2 + sm * 16; g.moveTo(cx - mw, cy + 18); g.quadraticCurveTo(cx, cy + 18 + curve * 2, cx + mw, cy + 18); g.stroke();
-    if (sm > 0.6) { g.fillStyle = '#8a3b3b'; g.beginPath(); g.moveTo(cx - mw + 4, cy + 20); g.quadraticCurveTo(cx, cy + 18 + curve * 1.9, cx + mw - 4, cy + 20); g.closePath(); g.fill(); }
-    // waving hand
-    if (this.wave > 0) {
-      const a = Math.sin(this.t * 14) * 0.5;
-      g.save(); g.translate(cx - R - 6, cy + 30); g.rotate(-0.6 + a); g.fillStyle = '#f2e7c4'; g.strokeStyle = '#b8a573'; g.lineWidth = 2;
-      g.beginPath(); g.roundRect(-8, -46, 16, 40, 8); g.fill(); g.stroke();
-      for (let i = 0; i < 4; i++) { g.beginPath(); g.roundRect(-14 + i * 8, -62, 7, 20, 3.5); g.fill(); g.stroke(); }
-      g.restore();
-    }
-    this.tex.needsUpdate = true;
   }
 }

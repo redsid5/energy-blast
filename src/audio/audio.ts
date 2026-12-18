@@ -57,6 +57,7 @@ export class Audio {
   lastTonal = 0; private queue: Onset[] = []; private worklet = false;
   quietUntil = 0; // ignore the mic briefly after our own loud sounds (speakers -> mic)
   private quiet(ms: number) { this.quietUntil = Math.max(this.quietUntil, performance.now() + ms); }
+  private noiseBufs = new Map<number, AudioBuffer>();
   private hum: { o: OscillatorNode; o2: OscillatorNode; g: GainNode; f: BiquadFilterNode } | null = null;
 
   ensure() {
@@ -69,7 +70,7 @@ export class Audio {
       this.recDest = this.ctx.createMediaStreamDestination();
       comp.connect(this.recDest);
     }
-    if (this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     return this.ctx;
   }
 
@@ -138,8 +139,15 @@ export class Audio {
   }
   private noise(d: number, v = 0.3, fq = 1200, q = 1, delay = 0, type: BiquadFilterType = 'bandpass') {
     const c = this.ctx; if (!c) return;
-    const b = c.createBuffer(1, Math.max(1, c.sampleRate * d), c.sampleRate), ch = b.getChannelData(0);
-    for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / ch.length, 2.2);
+    // decaying noise bursts are reused per duration: zaps fire many times a second while charging,
+    // and building a fresh buffer each time was pure garbage-collector churn
+    const key = Math.round(d * 1000);
+    let b = this.noiseBufs.get(key);
+    if (!b) {
+      b = c.createBuffer(1, Math.max(1, Math.round(c.sampleRate * d)), c.sampleRate); const ch = b.getChannelData(0);
+      for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / ch.length, 2.2);
+      this.noiseBufs.set(key, b);
+    }
     const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
     f.type = type; f.frequency.value = fq; f.Q.value = q; g.gain.value = v; s.buffer = b;
     s.connect(f).connect(g).connect(this.master); s.start(c.currentTime + delay);

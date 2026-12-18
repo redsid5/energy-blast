@@ -7,11 +7,18 @@ export type Face = { pts: Pt[] };
 
 const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/';
 const VER = { hands: '0.4.1675469240', face_mesh: '0.4.1633559619', selfie_segmentation: '0.1.1675465747' };
+// Subresource Integrity for the pinned CDN builds (hashes of the files in the npm packages),
+// so a compromised or altered CDN file is refused instead of run.
+const SRI: Record<string, string> = {
+  hands: 'sha384-oHwoZ9HyKv5ark5VOH+XWdbNfmhYtptAOBuV8plz6mAfXvTA6d8fULuYllWouEK2',
+  face_mesh: 'sha384-nKiz5QrpRlMQLw5nrZcprT7N9vmmAcIgV8TuGuep4x91V4JIPsXa+D44Wxj0guoa',
+  selfie_segmentation: 'sha384-J/3LshwuX+2viPOY3En4QiZvdvlffDhZYH5MsMuLGdwcoGcYSA7EV1jXFsys0gIb',
+};
 
-function loadScript(src: string) {
+function loadScript(src: string, integrity?: string) {
   return new Promise<void>((res, rej) => {
     const s = document.createElement('script');
-    s.src = src; s.crossOrigin = 'anonymous';
+    s.src = src; s.crossOrigin = 'anonymous'; if (integrity) s.integrity = integrity;
     s.onload = () => res(); s.onerror = () => rej(new Error('failed ' + src));
     document.head.appendChild(s);
   });
@@ -48,6 +55,8 @@ export class Tracker {
   maskVersion = 0;
   private rawFace: { x: number; y: number }[] | null = null; private rawFaceT = 0;
   camOn = false;
+  onCameraLost: (() => void) | null = null;
+  failed: string[] = []; // tracking models that could not load (offline, blocked CDN, integrity mismatch)
   ready = { hands: false, face: false, seg: false };
   lastHandsT = 0; lastFaceT = 0;
   private filters: PtFilter[][] = [[], []];
@@ -81,28 +90,30 @@ export class Tracker {
   async start() {
     const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 60 } }, audio: false });
     this.video.srcObject = st; await this.video.play(); this.camOn = true;
+    // camera unplugged, taken by another app, or permission revoked mid-session
+    st.getVideoTracks()[0]?.addEventListener('ended', () => { this.camOn = false; this.hands = []; this.face = null; this.onCameraLost?.(); });
     const lite = navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4;
     try {
-      await loadScript(`${CDN}hands@${VER.hands}/hands.js`);
+      await loadScript(`${CDN}hands@${VER.hands}/hands.js`, SRI.hands);
       const w = window as any;
       this.mpHands = new w.Hands({ locateFile: (f: string) => `${CDN}hands@${VER.hands}/${f}` });
       this.mpHands.setOptions({ maxNumHands: 2, modelComplexity: lite ? 0 : 1, minDetectionConfidence: 0.6, minTrackingConfidence: 0.55 });
       this.mpHands.onResults((r: any) => this.onHands(r));
-    } catch (e) { console.warn(e); }
+    } catch (e) { console.warn(e); this.failed.push('hands'); }
     try {
-      await loadScript(`${CDN}face_mesh@${VER.face_mesh}/face_mesh.js`);
+      await loadScript(`${CDN}face_mesh@${VER.face_mesh}/face_mesh.js`, SRI.face_mesh);
       const w = window as any;
       this.mpFace = new w.FaceMesh({ locateFile: (f: string) => `${CDN}face_mesh@${VER.face_mesh}/${f}` });
       this.mpFace.setOptions({ maxNumFaces: 1, refineLandmarks: false, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
       this.mpFace.onResults((r: any) => this.onFace(r));
-    } catch (e) { console.warn(e); }
+    } catch (e) { console.warn(e); this.failed.push('face'); }
     try {
-      await loadScript(`${CDN}selfie_segmentation@${VER.selfie_segmentation}/selfie_segmentation.js`);
+      await loadScript(`${CDN}selfie_segmentation@${VER.selfie_segmentation}/selfie_segmentation.js`, SRI.selfie_segmentation);
       const w = window as any;
       this.mpSeg = new w.SelfieSegmentation({ locateFile: (f: string) => `${CDN}selfie_segmentation@${VER.selfie_segmentation}/${f}` });
       this.mpSeg.setOptions({ modelSelection: lite ? 1 : 0 }); // general model = cleaner edges on desktops
       this.mpSeg.onResults((r: any) => this.onSeg(r));
-    } catch (e) { console.warn(e); }
+    } catch (e) { console.warn(e); this.failed.push('background'); }
     this.pump();
   }
 

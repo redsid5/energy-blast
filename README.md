@@ -58,7 +58,8 @@ mic ─────► transient detector + spectral centroid ──────
 ```bash
 npm install
 npm run dev      # http://localhost:5173
-npm run build    # outputs to docs/ (served by GitHub Pages)
+npm test         # gesture detection unit tests (Vitest)
+npm run build    # type-checks, then outputs to docs/ (served by GitHub Pages)
 ```
 
 Camera access needs `localhost` or HTTPS. A laptop or desktop with a GPU works best.

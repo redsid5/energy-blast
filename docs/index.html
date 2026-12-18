@@ -6,13 +6,13 @@
 <title>Energy Blast — gesture FX in your browser</title>
 <meta name="description" content="Real-time visual effects driven by your hands, face and voice. Charge an energy ball, clap, snap, wave and smile in front of your webcam." />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='34' fill='%235fe1ff'/><circle cx='50' cy='50' r='16' fill='white'/></svg>" />
-  <script type="module" crossorigin src="./assets/index-Dtq_-fw_.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-7nZ_ASF0.css">
+  <script type="module" crossorigin src="./assets/index-CeqlbhPI.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Mc6nF3C1.css">
 </head>
 <body>
 <div id="app">
-  <canvas id="gl"></canvas>
-  <canvas id="dbg"></canvas>
+  <canvas id="gl" role="img" aria-label="Live camera view with gesture effects"></canvas>
+  <canvas id="dbg" aria-hidden="true"></canvas>
 
   <aside id="panel" class="glass">
     <div class="ph"><span class="dot"></span>Gestures</div>
@@ -32,9 +32,9 @@
     <button id="hideBtn" class="glass">Hide UI</button>
   </div>
 
-  <div id="toast"></div>
-  <div id="power"></div>
-  <div id="bubble">hi!</div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="power" aria-hidden="true"></div>
+  <div id="bubble" aria-hidden="true">hi!</div>
 
   <section id="intro">
     <div class="introL">

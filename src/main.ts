@@ -437,7 +437,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyH') document.body.classList.toggle('clean');
   else if (e.code === 'KeyD') showDbg = !showDbg;
   else if (e.code === 'KeyB') toggleBg();
-  else if (e.code === 'KeyF') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); }
+  else if (e.code === 'KeyF') { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())?.catch(() => toast('Fullscreen not allowed here', '#ffd36b')); }
   else if (e.code === 'KeyR') reset();
   else if (!started) return;
   else if (e.code === 'Space') { e.preventDefault(); if (ch.beam <= 0) { ch.k = 1; ch.vis = 1; ch.x = m.x || stage.W / 2; ch.y = m.y || stage.H / 2; ch.r = 50; blast(); } }
@@ -465,6 +465,7 @@ async function start(cam: boolean) {
   $('intro').classList.add('hide');
   if (cam) {
     try { await tracker.start(); } catch { demo = true; toast('Camera blocked — mouse & keys mode', '#ffd36b'); }
+    if (tracker.camOn && tracker.failed.includes('hands')) { demo = true; toast('Hand tracking could not load — check your connection', '#ffd36b'); }
     await audio.startMic(); gest.micOn = audio.micOn;
   }
   ui.setDemo(demo);
@@ -476,7 +477,9 @@ $('dbgBtn').onclick = () => { showDbg = !showDbg; };
 $('bgBtn').onclick = () => toggleBg();
 function toggleBg() { stage.bgOffT = stage.bgOffT > 0.5 ? 0 : 1; tracker.bgRemove = stage.bgOffT > 0.5; $('bgBtn').textContent = stage.bgOffT > 0.5 ? 'Background: removed' : 'Background: room'; }
 $('hideBtn').onclick = () => document.body.classList.toggle('clean');
-$('recBtn').onclick = () => rec.toggle(stage, ($('rec4k') as HTMLInputElement).checked);
+$('recBtn').onclick = () => { const err = rec.toggle(stage, ($('rec4k') as HTMLInputElement).checked); if (err) toast(err, '#ffd36b'); };
+tracker.onCameraLost = () => { demo = true; ui.setDemo(true); toast('Camera disconnected — mouse & keys mode', '#ffd36b'); };
+stage.onContextLost = () => { $('toast').textContent = ''; toast('Graphics reset — reloading…', '#ffd36b'); };
 
 let last = performance.now(), fpsT = 0, fpsN = 0;
 // adaptive resolution: if the machine can't hold ~45 fps, render a little smaller (it's barely visible, the lag is)

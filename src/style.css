@@ -21,8 +21,8 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 #gestures { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 #gestures li { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; transition: background .25s, box-shadow .25s; }
 #gestures li .ic { font-size: 17px; text-align: center; }
-#gestures li .nm { font-weight: 600; font-size: 13.5px; }
-#gestures li .ct { font: 600 12px Inter; opacity: .55; font-variant-numeric: tabular-nums; }
+#gestures li .nm { font-weight: 600; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#gestures li .ct { font: 600 12px Inter; opacity: .55; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #gestures li .mt { grid-column: 2 / 4; height: 3px; border-radius: 2px; background: rgba(255,255,255,.1); overflow: hidden; display: none; }
 #gestures li .mt i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--cyan), #fff); }
 #gestures li.meter .mt { display: block; }

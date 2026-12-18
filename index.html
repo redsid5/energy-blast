@@ -9,8 +9,8 @@
 </head>
 <body>
 <div id="app">
-  <canvas id="gl"></canvas>
-  <canvas id="dbg"></canvas>
+  <canvas id="gl" role="img" aria-label="Live camera view with gesture effects"></canvas>
+  <canvas id="dbg" aria-hidden="true"></canvas>
 
   <aside id="panel" class="glass">
     <div class="ph"><span class="dot"></span>Gestures</div>
@@ -30,9 +30,9 @@
     <button id="hideBtn" class="glass">Hide UI</button>
   </div>
 
-  <div id="toast"></div>
-  <div id="power"></div>
-  <div id="bubble">hi!</div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="power" aria-hidden="true"></div>
+  <div id="bubble" aria-hidden="true">hi!</div>
 
   <section id="intro">
     <div class="introL">
