@@ -37,7 +37,7 @@ const rec = new Recorder($('gl') as HTMLCanvasElement, audio);
 // ---------- effect state ----------
 const fx = { aura: 0, auraCol: new THREE.Color(0.35, 0.85, 1), night: 0, nightT: 0, pink: 0, pinkT: 0, warm: 0 };
 const ch = { k: 0, x: 0, y: 0, r: 0, vis: 0, ang: null as number | null, hist: [] as { x: number; y: number; t: number }[], full: 0, sepHist: [] as { t: number; s: number }[], beam: 0, bx: 0, by: 0, hinted: false, twists: 0 };
-let rocketT = 5, crown = 0, petalRain = 0, roseRain = 0, nightHold = 0, claps: number[] = [];
+let crown = 0, petalRain = 0, roseRain = 0, nightHold = 0, claps: number[] = [];
 let lastDraw: Pt | null = null, hue = 0, demo = false, started = false;
 const mouse = { x: 0, y: 0, down: false };
 let forceSmile = 0;
@@ -53,34 +53,51 @@ function sprites(x: number, y: number, n: number, atlas: number[], sp: number, o
 }
 
 // ---------- gesture reactions ----------
+// ---------- the director: one moment at a time ----------
+// Big moments (the blast, "I miss you", the heart finale, the rose, the lily) own the screen
+// while they play. Small reactions (clap, snap, wave, smile) only play when the stage is free,
+// and never closer together than SMALL_GAP, so every effect is seen on its own.
+const moment = { name: '', until: 0 };
+const SMALL_GAP = 900;
+let lastSmall = -Infinity;
+function stageBusy() { return performance.now() < moment.until || finaleT > 0 || rose.on || lily.on || hm.active || ch.beam > 0; }
+function claim(name: string, secs: number) { moment.name = name; moment.until = performance.now() + secs * 1000; }
+function smallAllowed() {
+  const now = performance.now();
+  if (stageBusy() || ch.k > 0.15 || now - lastSmall < SMALL_GAP) return false;
+  lastSmall = now; return true;
+}
+
 function onEvent(e: GEvent) {
   const W = stage.W, H = stage.H;
+  if ((e.type === 'clap' || e.type === 'snap' || e.type === 'wave' || e.type === 'smile') && !smallAllowed()) return;
+  if (e.type === 'miss' && stageBusy()) return;
+  if (e.type === 'twist' && (finaleT > 0 || rose.on || lily.on || hm.active || performance.now() < moment.until)) return;
   switch (e.type) {
     case 'clap': {
       const now = performance.now(); claps = claps.filter(t => now - t < 1800); claps.push(now);
       stage.shockwave(e.x, e.y, 0.7 + e.k * 0.5); stage.shake = 10 + e.k * 6; stage.ca = 0.6; audio.clap();
-      sparks(e.x, e.y, 170, ['#ffd36b', '#fff3c4', '#ffffff', '#ff9a3c'], Math.min(W, H) * 0.45, 1.2, 200, 2.3, 3);
+      sparks(e.x, e.y, 90, ['#ffd36b', '#fff3c4', '#ffffff', '#ff9a3c'], Math.min(W, H) * 0.4, 1.1, 200, 2.3, 3);
       stage.glow.emit({ x: e.x, y: e.y, life: 0.3, size: 220, color: [1.8, 1.5, 1.1, 1] });
       fluidBurst(e.x, e.y, 900 + e.k * 600, [0.1, 0.13, 0.08]);
       ui.hit('clap', claps.length > 1 ? `×${claps.length}` : '');
-      if (claps.length >= 3) { toast('CLAP ×3 · SKY SHOTS!', '#ffd36b'); fw.volley(4, 0.22); claps = []; } else toast(claps.length === 2 ? 'CLAP ×2' : 'CLAP', '#ffd36b');
+      if (claps.length >= 3) { toast('CLAP ×3 · SKY SHOTS!', '#ffd36b'); claim('volley', 3); fw.volley(3, 0.3); claps = []; } else toast(claps.length === 2 ? 'CLAP ×2' : 'CLAP', '#ffd36b');
       break;
     }
     case 'snap': {
       fx.pinkT = 1; nightHold = Math.max(nightHold, 0); audio.snap(); stage.shockwave(e.x, e.y, 0.6);
       sparks(e.x, e.y, 90, ['#ff6fae', '#ffd1e6', '#ffffff'], 320, 1.1, 100, 2.2, 3);
-      sprites(e.x, e.y, 18, A.ROSE, 460, { life: 3.6, g: 200, size: [30, 54] });
-      sprites(e.x, e.y, 12, A.FLOWER, 400, { life: 3.6, g: 180, size: [26, 44] });
-      sprites(e.x, e.y, 30, A.PETAL, 360, { life: 4, g: 110, size: [16, 24] });
-      roseRain = 6; petalRain = 8; ui.hit('snap'); toast('SNAP', '#ff8ac2');
+      sprites(e.x, e.y, 10, A.ROSE, 420, { life: 3.2, g: 200, size: [30, 54] });
+      sprites(e.x, e.y, 16, A.PETAL, 340, { life: 3.6, g: 110, size: [16, 24] });
+      roseRain = 2.5; petalRain = 0; ui.hit('snap'); toast('SNAP', '#ff8ac2');
       fluidBurst(e.x, e.y, 700, [0.92, 0.95, 0.88]);
       break;
     }
     case 'wave': {
       audio.sparkle(); ui.hit('wave');
       // wave = sky rockets launched from your hand
-      for (let i = 0; i < 3; i++) setTimeout(() => fw.launchFrom(e.x + rnd(-40, 40), e.y, stage.W * rnd(0.15, 0.85), stage.H * rnd(0.1, 0.3)), i * 220);
-      for (let i = 0; i < 120; i++) { const c = new THREE.Color().setHSL(i / 120, 1, 0.6); stage.glow.emit({ x: e.x + rnd(-60, 60), y: e.y + rnd(-60, 60), vx: rnd(-90, 90), vy: rnd(-160, -40), drag: 1.5, g: 40, life: rnd(1, 1.8), size: rnd(8, 12), color: [c.r * 2.4, c.g * 2.4, c.b * 2.4, 1], kind: 3 }); }
+      for (let i = 0; i < 2; i++) setTimeout(() => fw.launchFrom(e.x + rnd(-40, 40), e.y, stage.W * rnd(0.15, 0.85), stage.H * rnd(0.1, 0.3)), i * 220);
+      for (let i = 0; i < 60; i++) { const c = new THREE.Color().setHSL(i / 60, 1, 0.6); stage.glow.emit({ x: e.x + rnd(-60, 60), y: e.y + rnd(-60, 60), vx: rnd(-90, 90), vy: rnd(-160, -40), drag: 1.5, g: 40, life: rnd(1, 1.8), size: rnd(8, 12), color: [c.r * 2.4, c.g * 2.4, c.b * 2.4, 1], kind: 3 }); }
       toast('HI!', '#9ff3ff');
       break;
     }
@@ -114,10 +131,10 @@ function onEvent(e: GEvent) {
       break;
     }
     case 'miss': {
-      ui.hit('miss'); toast('I miss you', '#ffd1e6'); audio.chime(); fx.pinkT = Math.max(fx.pinkT, 0.7);
+      claim('miss', 7); ui.hit('miss'); toast('I miss you', '#ffd1e6'); audio.chime(); fx.pinkT = Math.max(fx.pinkT, 0.7);
       fx.nightT = 1; nightHold = 20;
       fw.launch(W / 2, H * 0.42, { text: MSG2, textCol: ['#ff4f9a', '#ffd1e6', '#ffffff', '#ff8ac2'], dur: 1.15, pal: ['#ff4f9a', '#ffd1e6', '#fff'] });
-      setTimeout(() => { for (let i = 0; i < 30; i++) stage.sprites.emit({ x: rnd(0, W), y: H + 20, vx: rnd(-20, 20), vy: rnd(-260, -140), drag: 0.3, g: -10, life: rnd(4, 6), size: rnd(24, 44), color: [1, 1, 1, 1], kind: 1, atlas: A.HEART, spin: rnd(-1, 1) }); fw.volley(4, 0.35, 0.08, 0.22); }, 1300);
+      setTimeout(() => { for (let i = 0; i < 16; i++) stage.sprites.emit({ x: rnd(0, W), y: H + 20, vx: rnd(-20, 20), vy: rnd(-260, -140), drag: 0.3, g: -10, life: rnd(4, 6), size: rnd(24, 44), color: [1, 1, 1, 1], kind: 1, atlas: A.HEART, spin: rnd(-1, 1) }); fw.volley(2, 0.45, 0.08, 0.22); }, 1300);
       break;
     }
   }
@@ -125,28 +142,30 @@ function onEvent(e: GEvent) {
 
 function blast() {
   const W = stage.W, H = stage.H, x = ch.x, y = ch.y;
+  claim('blast', 8.5);
   ch.k = 0; ch.full = 0; ch.beam = 1; ch.hinted = false; ch.twists = 0; ch.bx = x; ch.by = y; audio.humStop(); audio.beam(); audio.boom(true);
   stage.flash = 0.3; stage.ca = 1.0; stage.shake = 22; stage.shockwave(x, y, 1.6); setTimeout(() => stage.shockwave(x, y, 1.0), 180);
   toast('HAAAA!', '#9ff3ff'); ui.hit('charge');
   fluidBurst(x, y, 2400, [0.52, 0.55, 0.6, 0.5]);
-  sparks(x, y, 360, ['#ffffff', '#9ff3ff', '#5fe1ff', '#3d7bff'], Math.max(W, H) * 0.6, 1.5, 60, 1.8, 0);
-  sprites(x, y, 110, [...A.FLOWER, ...A.PETAL, ...A.ROSE], Math.max(W, H) * 0.55, { life: 5, g: 240, size: [22, 52], up: 160 });
+  sparks(x, y, 220, ['#ffffff', '#9ff3ff', '#5fe1ff', '#3d7bff'], Math.max(W, H) * 0.55, 1.4, 60, 1.8, 0);
   // flower spiral: golden-angle (phyllotaxis) bloom expanding from the blast
   for (let i = 0; i < 120; i++) {
     const a = i * 2.39996, r = Math.sqrt(i / 120), sp = Math.max(W, H) * 0.62 * r + 60;
     stage.sprites.emit({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, drag: 1.6, g: 30, life: 4.2 + r, size: 26 + 26 * (1 - r), color: [1, 1, 1, 1], kind: 1, atlas: A.FLOWER[i % A.FLOWER.length], spin: (i % 2 ? 1 : -1) * 0.8, delay: r * 0.35 });
   }
-  fx.nightT = 1; nightHold = 32;
-  [0.2, 0.8, 0.5, 0.33, 0.67, 0.12, 0.88].forEach((f, i) => setTimeout(() => fw.launch(W * f, H * rnd(0.12, 0.32)), 600 + i * 320));
-  setTimeout(() => { fw.fountain(W * 0.05, 7); fw.fountain(W * 0.95, 7); fw.fountain(W * 0.28, 5, ['#9ff3ff', '#ffffff', '#5fe1ff']); fw.fountain(W * 0.72, 5, ['#ff8ac2', '#ffffff', '#ffd1e6']); }, 400);
+  fx.nightT = 1; nightHold = 12;
+  // then, one after another: two rockets, the message, one closing volley
+  [0.25, 0.75].forEach((f, i) => setTimeout(() => fw.launch(W * f, H * rnd(0.14, 0.28)), 1200 + i * 700));
   setTimeout(() => fw.launch(W / 2, H * 0.2, { text: MSG1, dur: 1.25 }), 3000);
-  setTimeout(() => fw.volley(5, 0.5, 0.34, 0.5), 5200);
+  setTimeout(() => fw.volley(3, 0.6, 0.34, 0.5), 6000);
 }
 
 // ---------- charge (two hands facing, moving in circles) ----------
 function updateCharge(dt: number, now: number) {
   let c: { x: number; y: number } | null = null, sep = 0;
-  if (gest.fist) { c = gest.fist; sep = gest.fist.size * 2.8; }
+  const owned = finaleT > 0 || rose.on || lily.on || hm.active || (performance.now() < moment.until && ch.beam <= 0);
+  if (owned) { /* another moment is playing */ }
+  else if (gest.fist) { c = gest.fist; sep = gest.fist.size * 2.8; }
   else if (gest.pair) { c = gest.pair; sep = gest.pair.sep; }
   else if (mouse.down && demo) { c = mouse; sep = 220; }
   if (c) {
@@ -237,20 +256,17 @@ function updateDraw(dt: number) {
 
 // ---------- ambient ----------
 function updateAmbient(dt: number) {
-  const W = stage.W, H = stage.H;
-  if (nightHold > 0) { nightHold -= dt; if (nightHold <= 0) fx.nightT = 0; if (finaleT <= 0 && Math.random() < dt * 0.35) fw.launch(W * rnd(0.08, 0.92), H * rnd(0.34, 0.52)); }
+  const W = stage.W;
+  if (nightHold > 0) { nightHold -= dt; if (nightHold <= 0) fx.nightT = 0; }
   fx.night += (fx.nightT - fx.night) * Math.min(1, dt * 1.2);
   if (fx.pinkT > 0) fx.pinkT = Math.max(0, fx.pinkT - dt * 0.12);
   fx.pink += (Math.min(1, fx.pinkT * 1.6) - fx.pink) * Math.min(1, dt * 3);
   if (roseRain > 0) { roseRain -= dt; if (Math.random() < dt * 14) stage.sprites.emit({ x: rnd(0, W), y: -40, vx: rnd(-30, 30), vy: rnd(60, 160), drag: 0.2, g: 40, life: 7, size: rnd(30, 56), color: [1, 1, 1, 1], kind: 1, atlas: pick(A.ROSE), spin: rnd(-1.5, 1.5) }); }
   if (petalRain > 0) { petalRain -= dt; if (Math.random() < dt * 22) stage.sprites.emit({ x: rnd(0, W), y: -20, vx: rnd(-50, 50), vy: rnd(40, 110), drag: 0.3, g: 25, life: 8, size: rnd(14, 24), color: [1, 1, 1, 1], kind: 1, atlas: pick(A.PETAL), spin: rnd(-3, 3) }); }
-  // sky rockets now and then, anywhere in the sky
-  rocketT -= dt;
-  if (rocketT <= 0 && stage.bgOff > 0.5 && nightHold <= 0 && finaleT <= 0) { rocketT = rnd(4, 9); const n = Math.random() < 0.3 ? 2 : 1; for (let i = 0; i < n; i++) setTimeout(() => fw.launch(W * rnd(0.08, 0.92), H * rnd(0.08, 0.32)), i * 350); }
 }
 
 // ---------- liquid light: every fingertip stirs a GPU fluid simulation ----------
-const TIPS = [4, 8, 12, 16, 20];
+const TIPS = [8]; // index fingertips: two clean ribbons of light that follow your fingers
 const tipPrev: (Pt | null)[][] = [[], []];
 let stirredAt = 0, fluidHue = 0.55, mousePrev: { x: number; y: number } | null = null;
 const hsl = (h: number, l = 0.55): [number, number, number] => { const c = new THREE.Color().setHSL(((h % 1) + 1) % 1, 1, l); return [c.r, c.g, c.b]; };
@@ -268,7 +284,7 @@ function updateFluid(dt: number) {
     const s = handSize(h.pts), min = s * 1.4; // ignore tracking jitter: only real motion stirs
     TIPS.forEach((t, ti) => {
       const p = h.pts[t], q = tipPrev[hi][ti];
-      if (q) { const vx = (p.x - q.x) / dt, vy = (p.y - q.y) / dt, sp = Math.hypot(vx, vy); if (sp > min && sp < s * 60) stir(p.x, p.y, vx, vy, fluidHue + hi * 0.33 + ti * 0.04, Math.min(1.6, sp / (s * 8))); }
+      if (q) { const vx = (p.x - q.x) / dt, vy = (p.y - q.y) / dt, sp = Math.hypot(vx, vy); if (sp > min && sp < s * 60) stir(p.x, p.y, vx, vy, fluidHue + hi * 0.33 + ti * 0.04, 1.6 * Math.min(1.6, sp / (s * 6))); }
       tipPrev[hi][ti] = { x: p.x, y: p.y, z: 0 };
     });
   });
@@ -293,7 +309,7 @@ function updateLily(dt: number) {
   // only a calm, held-up hand counts (so waving or reaching doesn't summon flowers)
   if (cand) { const p = palm(cand), sp = lily.px ? Math.hypot(p.x - lily.px, p.y - lily.py) / Math.max(dt, 1e-3) : 0; lily.px = p.x; lily.py = p.y; lily.speed += (sp - lily.speed) * 0.2; if (lily.speed > handSize(cand) * 1.6 || performance.now() - gest.lastWaveT < 1500 || gest.heart || hm.active) cand = undefined; } else { lily.px = 0; lily.speed = 0; }
   if (!lily.on) {
-    if (cand) { lily.hold += dt; if (lily.hold > 0.7) { lily.on = true; lily.lost = 0; L.open = 0; audio.chime(); ui.hit('lily'); } } else lily.hold = 0;
+    if (cand && !stageBusy() && ch.k < 0.1) { lily.hold += dt; if (lily.hold > 0.7) { lily.on = true; lily.lost = 0; L.open = 0; audio.chime(); ui.hit('lily'); } } else lily.hold = 0;
   }
   // follow whichever hand is nearest the bouquet (it keeps holding even if you close your hand around the stems)
   let h: typeof hs[number] | null = null;
@@ -326,7 +342,7 @@ const okSign = (h: Pt[]) => { const s = handSize(h); return dist(h[4], h[8]) < s
 function updateRose(dt: number) {
   const R = stage.rose, hs = tracker.view.map(h => h.pts), W = stage.W, H = stage.H;
   const cand = hs.find(okSign);
-  const blocked = gest.heart || hm.active || finaleT > 0 || lily.on;
+  const blocked = gest.heart || hm.active || finaleT > 0 || lily.on || ch.k > 0.1 || ch.beam > 0 || performance.now() < moment.until;
   if (!rose.on) {
     if ((cand && !blocked) || rose.demo) {
       rose.hold += dt;
@@ -366,7 +382,7 @@ function updateHeart(dt: number) {
   const H = stage.heart, W = stage.W;
   const g = gest.heart ?? (started && keys.has('KeyK') ? { x: mouse.x || W / 2, y: mouse.y || stage.H * 0.5, r: 120 } : null);
   if (finaleT > 0) { H.vis = Math.max(0, H.vis - dt * 1.6); return; }
-  if (g) {
+  if (g && (hm.active || !(performance.now() < moment.until || rose.on || lily.on || ch.beam > 0 || ch.k > 0.15))) {
     if (!hm.active) { hm.active = true; hm.hold = 0; hm.beats = 0; hm.nextBeat = 0.35; H.fill = 0; H.x = g.x; H.y = g.y; H.r = g.r; ui.hit('heart'); }
     hm.lost = 0; hm.hold += dt;
     H.x += (g.x - H.x) * 0.3; H.y += (g.y - H.y) * 0.3; H.r += (g.r - H.r) * 0.15;
@@ -446,7 +462,7 @@ function updateLook(dt: number) {
   // floating bokeh fireflies once the sky is out (depth + romance)
   if (stage.bgOff > 0.5 || fx.night > 0.3) {
     fireflyT += dt;
-    if (fireflyT > 0.7) { fireflyT = 0;
+    if (fireflyT > 1.6) { fireflyT = 0;
       const warm = Math.random() < 0.6, near = Math.random() < 0.25;
       stage.glow.emit({ x: rnd(0, W), y: rnd(H * 0.2, H * 1.05), vx: rnd(-12, 12), vy: rnd(-26, -6), drag: 0, life: rnd(6, 10), size: near ? rnd(30, 50) : rnd(8, 14), color: [...hex(warm ? pick(['#ffd9a0', '#ffc27a']) : pick(['#ffb3d9', '#b3d1ff']), near ? 0.45 : 1.1), near ? 0.15 : 0.55], kind: 3 });
     }
@@ -502,7 +518,7 @@ function reset() { stage.glow.clear(); stage.sprites.clear(); fw.shells = []; fw
 async function start(cam: boolean) {
   audio.ensure(); demo = !cam; started = true;
   MSG1 = ($('m1') as HTMLInputElement).value.trim() || MSG1; MSG2 = ($('m2') as HTMLInputElement).value.trim() || MSG2;
-  const intro = $('intro'); intro.classList.add('leaving'); document.body.classList.remove('intro'); setTimeout(() => intro.classList.add('hide'), 750);
+  const intro = $('intro'); intro.classList.add('leaving'); document.body.classList.remove('intro'); stage.fluid.fadeOut(1.4); setTimeout(() => intro.classList.add('hide'), 750);
   if (cam) {
     try { await tracker.start(); } catch { demo = true; toast('Camera blocked — mouse & keys mode', '#ffd36b'); }
     if (tracker.camOn && tracker.failed.includes('hands')) { demo = true; toast('Hand tracking could not load — check your connection', '#ffd36b'); }

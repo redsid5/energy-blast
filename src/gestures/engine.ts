@@ -74,7 +74,7 @@ export class Gestures {
       // visual clap: palms rushed together
       const maxD = Math.max(...this.two.map(s => s.d)), cur = sep / sz;
       if (cur > 1.6) this.clapLatch = false;
-      if (!this.clapLatch && cur < 1.45 && maxD > 1.8 && this.ready('clap', now, 250)) { this.events.push({ type: 'clap', x: mid.x, y: mid.y, k: 1, audio: false }); this.two = []; this.clapLatch = true; }
+      if (!this.clapLatch && cur < 1.6 && maxD > 1.7 && this.ready('clap', now, 250)) { this.events.push({ type: 'clap', x: mid.x, y: mid.y, k: 1, audio: false }); this.two = []; this.clapLatch = true; }
     } else {
       // MediaPipe often loses a hand at the instant palms touch: if they were closing fast just before, that was a clap
       const r = this.two;
@@ -150,7 +150,7 @@ export class Gestures {
     while (this.waveHist.length && now - this.waveHist[0].t > 1500) this.waveHist.shift();
     if (now - this.waveSeenT > 450) this.waveHist = []; // hand gone, not just a blurry frame
     if (this.waveHist.length > 4) {
-      let rev = 0, dir = 0, ext0 = this.waveHist[0].x; const amp = this.waveSize * 0.22;
+      let rev = 0, dir = 0, ext0 = this.waveHist[0].x; const amp = this.waveSize * 0.16;
       for (const s of this.waveHist) { const d = s.x - ext0; if (dir >= 0 && d < -amp) { if (dir > 0) rev++; dir = -1; ext0 = s.x; } else if (dir <= 0 && d > amp) { if (dir < 0) rev++; dir = 1; ext0 = s.x; } else if ((dir > 0 && s.x > ext0) || (dir < 0 && s.x < ext0)) ext0 = s.x; }
       const h = open[0] ?? hs[0];
       if (rev >= 2 && h && this.ready('wave', now, 2000)) { const p = palm(h); this.events.push({ type: 'wave', x: p.x, y: p.y }); this.waveHist = []; this.lastWaveT = now; }

@@ -115,7 +115,7 @@ export const FLUID = {
   pressureIters: 20,
   curl: 26,             // vorticity confinement: keeps the swirls alive
   velDissipation: 0.25, // per second
-  dyeDissipation: 0.9,  // per second: ink fades within a few seconds
+  dyeDissipation: 1.15, // per second: trails fade within a couple of seconds, so the screen stays clean
   radius: 0.0022,       // splat size in uv² (aspect-corrected)
 };
 
@@ -136,7 +136,7 @@ export class Fluid {
   private div!: Target; private curlT!: Target;
   private simTexel = new THREE.Vector2(); private dyeTexel = new THREE.Vector2();
   private aspect = 1; private active = 0;
-  private queued = 0;
+  private queued = 0; private fade = 0;
   private pts = Array.from({ length: MAX_SPLATS }, () => new THREE.Vector4());
   private vels = Array.from({ length: MAX_SPLATS }, () => new THREE.Vector3());
   private cols = Array.from({ length: MAX_SPLATS }, () => new THREE.Vector3());
@@ -239,11 +239,15 @@ export class Fluid {
 
     set(m.advect, { uVelocity: this.vel.read.texture, uSource: this.vel.read.texture, uVelTexel: this.simTexel, uDt: dt, uDissipation: FLUID.velDissipation });
     this.pass(m.advect, this.vel.write); this.vel.swap();
-    set(m.advect, { uVelocity: this.vel.read.texture, uSource: this.dye.read.texture, uDissipation: FLUID.dyeDissipation });
+    set(m.advect, { uVelocity: this.vel.read.texture, uSource: this.dye.read.texture, uDissipation: this.fade > 0 ? 5 : FLUID.dyeDissipation });
+    this.fade = Math.max(0, this.fade - dt);
     this.pass(m.advect, this.dye.write); this.dye.swap();
 
     this.displayMat.uniforms.uDye.value = this.dye.read.texture;
   }
+
+  /** Dissolve whatever is on screen over the next moment (used when the intro hands over to the app). */
+  fadeOut(secs = 1.2) { this.fade = secs; this.active = Math.max(this.active, secs); }
 
   /** Wipe all fluid (the R key). */
   clear() {
